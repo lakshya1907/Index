@@ -26,18 +26,26 @@ busy, requests are refused, not charged. Two things to know:
 
 ## 2. Postgres on Neon
 
-1. Create a project in the region closest to where you'll run Render (e.g. AWS
-   US West (Oregon) or Frankfurt).
+1. Create a project in the region closest to where you'll run Render (for India,
+   AWS Asia Pacific (Singapore)). New Neon projects may run Postgres 18; the
+   migrations and the full test suite have been run on both 16 and 18.
 2. Copy the **direct** connection string, not the pooled one. The pooler runs in
    transaction mode, which breaks asyncpg's prepared statements. It looks like
    `postgresql://user:password@ep-....neon.tech/neondb?sslmode=require&channel_binding=require`.
 
-Paste it unchanged: the app derives the asyncpg and psycopg URLs from it.
+Paste it unchanged: the app derives the asyncpg and psycopg URLs from it. If the
+host contains `-pooler`, it is the pooled string: switch pooling off in Neon's
+*Connect* dialog, or remove `-pooler` from the host.
 
 ## 3. Qdrant Cloud
 
-Create a free cluster in the same region, then copy its URL
-(`https://<id>.<region>.cloud.qdrant.io:6333`) and create an API key for it.
+Create a free cluster, then copy its URL (`https://<id>.<region>.cloud.qdrant.io`; the
+client assumes port 6333) and create an API key for it.
+
+- Qdrant asks for a payment method even for the free cluster, and says it won't
+  charge it.
+- Free clusters exist only in some regions. On AWS the nearest one to Singapore is
+  Seoul (`ap-northeast-2`), which adds a cross-region hop to each vector search.
 The app creates the `index_chunks_cohere1024` collection and its payload indexes on first upload.
 
 ## 4. Render

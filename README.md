@@ -1,6 +1,6 @@
 # Index: Knowledge Intelligence Platform
 
-[![CI](https://github.com/samarthch09/RAG-console/actions/workflows/ci.yml/badge.svg)](https://github.com/samarthch09/RAG-console/actions/workflows/ci.yml)
+[![CI](https://github.com/lakshya1907/Index/actions/workflows/ci.yml/badge.svg)](https://github.com/lakshya1907/Index/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
