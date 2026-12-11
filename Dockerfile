@@ -14,6 +14,7 @@ RUN useradd --create-home --uid 10001 index && mkdir -p uploads && chown index u
 USER index
 
 EXPOSE 8000 8001
-# Default: the original console API (main.py). The platform runs from the same
-# image with scripts/start-platform.sh (see docker-compose.yml and render.yaml).
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default: the platform (migrate, then serve on $PORT, 8001 locally), so any host that
+# runs the image gets the platform. The original console runs from the same image with
+# `uvicorn main:app --port 8000` (the `api` service in docker-compose.yml).
+CMD ["scripts/start-platform.sh"]
