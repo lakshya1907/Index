@@ -27,7 +27,10 @@ def hosted_on() -> str | None:
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False,
+        # A failed check must not print the settings it was given: they hold the keys,
+        # and start-up errors land in the host's logs.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "Index"

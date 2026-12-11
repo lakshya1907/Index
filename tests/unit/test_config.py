@@ -70,3 +70,19 @@ def test_hosted_deployment_needs_a_real_secret_even_without_environment(monkeypa
     with pytest.raises(ValidationError):
         Settings(_env_file=None, jwt_secret="short")
     Settings(_env_file=None, jwt_secret="x" * 40)
+
+
+def test_settings_errors_never_print_the_secrets(monkeypatch):
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(ValidationError) as err:
+        Settings(_env_file=None, jwt_secret="short", cohere_api_key="cohere-secret-value-123456",
+                 database_url="postgresql://user:db-password-abc@host/db")
+    text = str(err.value)
+    assert "JWT_SECRET must be set" in text
+    for secret in ("cohere-secret-value-123456", "db-password-abc", "short"):
+        assert secret not in text
