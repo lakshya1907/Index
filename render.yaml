@@ -5,6 +5,7 @@ services:
     name: index-platform
     runtime: docker
     plan: free
+    region: singapore              # next to Neon (Singapore); Qdrant's nearest free region is Seoul
     dockerfilePath: ./Dockerfile
     dockerCommand: scripts/start-platform.sh   # migrate, then serve on $PORT
     healthCheckPath: /api/v1/health
