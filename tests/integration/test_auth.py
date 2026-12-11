@@ -64,7 +64,7 @@ def test_logout_revokes_refresh(client):
 def test_web_ui_is_served_at_root(client):
     r = client.get("/")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-    assert "/api/v1" in r.text and "Knowledge platform" in r.text
+    assert "/api/v1" in r.text and "<title>Index · Platform</title>" in r.text
 
 
 def test_registration_can_be_closed(client, monkeypatch):

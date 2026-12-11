@@ -3,231 +3,470 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
 <title>Index · Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
 <style>
+  /* Design tokens: the Midnight Terminal system. Lime is for signal only:
+     live states, the primary action and key metrics. */
   :root{
-    --ink:#0d1117; --panel:#12181f; --panel-2:#161d26; --line:#232b35;
-    --text:#dbe2ea; --muted:#7c8797; --amber:#e8a33d; --amber-dim:#8a662a;
-    --green:#5fbf82; --red:#e0685f;
-    --mono:"SFMono-Regular","JetBrains Mono",Consolas,Menlo,monospace;
-    --serif:"Iowan Old Style","Georgia","Times New Roman",serif;
+    --bg:#0A0A0B; --surface:#131316; --raised:#1C1C21; --line:#26262C; --line-2:#33333B;
+    --ink:#F4F4F5; --muted:#8E8E98; --faint:#5F5F69;
+    --accent:#A3E635; --on-accent:#0A0A0B; --accent-2:#5EEAD4;
+    --ok:#A3E635; --warn:#FBBF24; --bad:#F87171;
+    --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --r:8px; --r-sm:6px;
+    --z-sticky:10; --z-dialog:50;
   }
   *{box-sizing:border-box;}
   html,body{height:100%;}
-  body{
-    margin:0; background:var(--ink); color:var(--text); font-family:var(--mono); font-size:14px; line-height:1.5;
-    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
-    background-size:64px 64px; background-position:-1px -1px; background-attachment:fixed;
-  }
+  body{margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 var(--sans); -webkit-font-smoothing:antialiased;}
   [hidden]{display:none !important;}
-  button,input,select,textarea{font-family:var(--mono); font-size:13px; color:var(--text);}
-  input,select,textarea{background:var(--panel-2); border:1px solid var(--line); border-radius:3px; padding:9px 10px;}
-  input:focus,select:focus,textarea:focus{outline:none; border-color:var(--amber-dim);}
+  h1,h2,h3{margin:0; font-weight:600; text-wrap:balance;}
+  p{margin:0; text-wrap:pretty;}
+  button,input,select,textarea{font:inherit; color:inherit;}
   button{cursor:pointer;}
-  .btn{background:var(--amber); color:#1b1305; border:none; border-radius:3px; padding:9px 16px; font-weight:700; letter-spacing:.03em;}
-  .btn:hover{filter:brightness(1.08);}
-  .btn:disabled{background:var(--amber-dim); cursor:not-allowed;}
-  .ghost{background:none; border:1px solid var(--line); border-radius:3px; padding:6px 10px; color:var(--muted);}
-  .ghost:hover{color:var(--text); border-color:var(--muted);}
-  .danger:hover{color:var(--red); border-color:var(--red);}
-  .wrap{max-width:1180px; margin:0 auto; padding:24px 20px 60px;}
-
-  header{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:22px; flex-wrap:wrap; gap:10px;}
-  .brand{display:flex; align-items:baseline; gap:12px;}
-  .brand .mark{font-family:var(--serif); font-style:italic; font-size:26px; color:var(--amber); letter-spacing:.5px;}
-  .brand .sub{color:var(--muted); font-size:12px; letter-spacing:.08em; text-transform:uppercase;}
-  .who{display:flex; align-items:center; gap:10px; font-size:12px; color:var(--muted);}
-
-  .panel{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:18px;}
-  .panel h2{margin:0 0 14px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600;}
+  :focus-visible{outline:2px solid var(--accent-2); outline-offset:2px;}
+  .mono{font-family:var(--mono);}
+  .num{font-family:var(--mono); font-variant-numeric:tabular-nums; text-align:right;}
   .muted{color:var(--muted);}
-  .small{font-size:12px;}
-  .err{color:var(--red); font-size:12.5px; min-height:1em;}
+  .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;}
+  .icon{width:16px; height:16px; flex:none;}
+  .icon-lg{width:20px; height:20px;}
 
-  /* auth */
-  .auth{max-width:380px; margin:8vh auto 0;}
-  .auth form{display:flex; flex-direction:column; gap:10px;}
-  .tabs{display:flex; gap:4px; margin-bottom:16px; border-bottom:1px solid var(--line);}
-  .tab{background:none; border:none; border-bottom:2px solid transparent; padding:8px 12px; color:var(--muted);
-       font-size:11px; letter-spacing:.12em; text-transform:uppercase; margin-bottom:-1px;}
-  .tab.on{color:var(--amber); border-bottom-color:var(--amber);}
+  /* controls */
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .label{font:500 11px/1 var(--mono); color:var(--muted); text-transform:uppercase;}
+  .input,select.input,textarea.input{width:100%; background:var(--raised); border:1px solid var(--line); border-radius:var(--r-sm);
+    padding:9px 11px; min-height:38px; transition:border-color .15s;}
+  .input::placeholder{color:var(--faint);}
+  .input:hover{border-color:var(--line-2);}
+  .input:focus{outline:none; border-color:var(--accent-2);}
+  .btn{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:36px; padding:0 14px;
+    border-radius:var(--r-sm); border:1px solid var(--line); background:transparent; font-weight:500; white-space:nowrap;
+    transition:background-color .15s,border-color .15s,opacity .15s;}
+  .btn:hover{background:var(--raised); border-color:var(--line-2);}
+  .btn-primary{background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600;}
+  .btn-primary:hover{background:var(--accent); opacity:.9;}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .btn-sm{min-height:30px; padding:0 10px; font-size:13px;}
+  .btn-icon{width:32px; min-height:32px; padding:0; color:var(--muted);}
+  .btn-icon:hover{color:var(--ink);}
+  .btn-danger:hover{color:var(--bad); border-color:color-mix(in srgb,var(--bad) 50%,transparent);}
+  .btn-ghost{border-color:transparent; color:var(--muted);}
+  .btn-ghost:hover{color:var(--ink);}
 
-  /* app layout */
-  .layout{display:grid; grid-template-columns:240px 1fr; gap:18px; align-items:start;}
-  @media (max-width:860px){ .layout{grid-template-columns:1fr;} }
-  .ws-list{list-style:none; margin:0 0 14px; padding:0;}
-  .ws-list li button{width:100%; text-align:left; background:none; border:none; border-left:2px solid transparent;
-       padding:7px 10px; color:var(--muted);}
-  .ws-list li button.on{color:var(--text); border-left-color:var(--amber); background:var(--panel-2);}
-  .ws-new{display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--line); padding-top:12px;}
+  .seg{display:inline-flex; padding:3px; gap:2px; background:var(--raised); border:1px solid var(--line); border-radius:var(--r-sm);}
+  .seg button,.seg label{border:0; background:none; border-radius:4px; padding:4px 10px; color:var(--muted); font:500 12px/1.6 var(--mono); cursor:pointer;}
+  .seg button:hover,.seg label:hover{color:var(--ink);}
+  .seg [aria-selected="true"]{color:var(--ink); background:var(--surface); box-shadow:0 0 0 1px var(--line-2);}
+  .seg label{display:inline-flex; position:relative;}
+  .seg label input{position:absolute; opacity:0; inset:0; cursor:pointer; margin:0;}
+  .seg label:has(input:checked){background:var(--surface); box-shadow:0 0 0 1px var(--line-2); color:var(--ink);}
+  .seg label:has(input:focus-visible){outline:2px solid var(--accent-2); outline-offset:1px;}
 
-  /* chat */
-  .chat{display:flex; flex-direction:column; height:68vh; min-height:420px;}
-  .scroll{flex:1; overflow-y:auto; padding-right:6px; margin-bottom:12px;}
-  .msg{margin-bottom:22px;}
-  .role{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:5px;}
-  .msg.user .role{color:var(--amber);}
-  .bubble{font-family:var(--serif); font-size:15.5px; line-height:1.6; white-space:pre-wrap;}
-  .msg.user .bubble{font-family:var(--mono); font-size:13.5px;}
-  .cite{color:var(--amber); cursor:pointer; font-family:var(--mono); font-size:11px; vertical-align:super; padding:0 1px;}
-  .cite.dead{color:var(--muted); cursor:default;}
-  .meta-line{font-size:11px; color:var(--muted); margin-top:6px;}
-  .badge{font-size:10px; padding:1px 6px; border-radius:2px; border:1px solid var(--line); text-transform:uppercase; letter-spacing:.06em;}
-  .badge.ok{color:var(--green); border-color:var(--green);}
-  .badge.warn{color:var(--amber); border-color:var(--amber);}
-  .badge.bad{color:var(--red); border-color:var(--red);}
-  .sources{margin-top:10px; border-top:1px dashed var(--line); padding-top:8px;}
-  .src{font-size:12px; padding:5px 6px; border-radius:3px; cursor:pointer;}
-  .src:hover{background:var(--panel-2);}
-  .src.hl{background:rgba(232,163,61,.10); outline:1px solid var(--amber-dim);}
-  .src .n{color:var(--amber); margin-right:6px;}
-  .src .body{display:none; margin-top:6px; color:var(--muted); font-family:var(--serif); font-size:14px; white-space:pre-wrap;}
-  .src.open .body{display:block;}
-  .composer{display:flex; gap:8px; border-top:1px solid var(--line); padding-top:12px;}
-  .composer input{flex:1;}
-  .empty{color:var(--muted); font-size:13px; padding:40px 4px; text-align:center;}
-  .empty .glyph{font-family:var(--serif); font-style:italic; font-size:28px; color:var(--amber-dim); display:block; margin-bottom:8px;}
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r);}
+  .err{color:var(--bad); font-size:13px; display:flex; gap:6px; align-items:flex-start;}
+  .err:empty{display:none;}
+  .note{font-size:13px; color:var(--muted);}
 
-  /* documents */
-  .dropzone{display:block; border:1px dashed var(--line); border-radius:4px; padding:24px 14px; text-align:center; color:var(--muted);
-            cursor:pointer; transition:border-color .15s,background .15s; margin-bottom:16px;}
-  .dropzone.drag{border-color:var(--amber); background:rgba(232,163,61,.06); color:var(--text);}
-  .dropzone strong{color:var(--text); display:block; margin-bottom:4px;}
-  table{width:100%; border-collapse:collapse; font-size:12.5px;}
-  th{text-align:left; font-weight:600; color:var(--muted); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
-     border-bottom:1px solid var(--line); padding:6px 8px;}
-  td{border-bottom:1px solid var(--line); padding:8px; vertical-align:top;}
-  td.num,th.num{text-align:right; font-variant-numeric:tabular-nums;}
-  tr.click{cursor:pointer;} tr.click:hover td{background:var(--panel-2);}
-  tr.sel td{background:rgba(232,163,61,.07);}
+  .dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--faint); flex:none;}
+  .dot.ok{background:var(--ok);} .dot.warn{background:var(--warn);} .dot.bad{background:var(--bad);}
+  .dot.live{background:var(--accent); animation:pulse 1.2s ease-out infinite;}
+  @keyframes pulse{50%{opacity:.35;}}
+  .status{display:inline-flex; align-items:center; gap:7px; font:500 12px/1 var(--mono); color:var(--muted);}
+  .chip{display:inline-flex; align-items:center; gap:6px; font:500 11px/1 var(--mono); padding:4px 7px; border-radius:4px;
+    border:1px solid var(--line); color:var(--muted); background:var(--raised); white-space:nowrap;}
+  .chip.ok{color:var(--ok); border-color:color-mix(in srgb,var(--ok) 35%,transparent);}
+  .chip.warn{color:var(--warn); border-color:color-mix(in srgb,var(--warn) 35%,transparent);}
 
-  /* evaluations */
-  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
-  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
-  @media (max-width:980px){ .split{grid-template-columns:1fr;} }
-  textarea{width:100%; min-height:150px; resize:vertical;}
-  .metrics{display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; margin:12px 0;}
-  .stat{border:1px solid var(--line); border-radius:3px; padding:8px 10px; background:var(--panel-2);}
-  .stat .v{font-family:var(--serif); font-size:20px; color:var(--amber);}
-  .stat .l{font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em;}
-  .ids{font-size:11px; color:var(--muted); word-break:break-all;}
-  .hit{color:var(--green);}
-  .section{margin-top:18px;}
+  /* ---------- sign in ---------- */
+  .auth{min-height:100dvh; display:grid; place-items:center; padding:24px;}
+  .auth-box{width:100%; max-width:400px;}
+  .wordmark{display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px;}
+  .wordmark .glyph{width:26px; height:26px; border-radius:6px; background:var(--accent); color:var(--on-accent);
+    display:grid; place-items:center; font:700 14px/1 var(--mono);}
+  .auth-head{margin:28px 0 22px;}
+  .auth-head h1{font-size:22px;}
+  .auth-head p{color:var(--muted); margin-top:6px;}
+  .auth .card{padding:22px;}
+  .auth form{display:flex; flex-direction:column; gap:14px; margin-top:18px;}
+  .auth .seg{width:100%;} .auth .seg button{flex:1;}
+  .auth-foot{margin-top:18px; display:flex; flex-wrap:wrap; gap:6px 14px; font:12px/1.4 var(--mono); color:var(--faint);}
+
+  /* ---------- app shell ---------- */
+  .shell{display:grid; grid-template-columns:256px minmax(0,1fr); height:100dvh;}
+  .side{display:flex; flex-direction:column; gap:20px; border-right:1px solid var(--line); background:var(--surface); padding:18px 14px; min-height:0;}
+  .side .wordmark{padding:0 6px;}
+  .side-section{display:flex; flex-direction:column; gap:8px; min-height:0;}
+  .side-section .label{padding:0 6px;}
+  .ws-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; overflow-y:auto;}
+  .ws-list button{width:100%; display:flex; align-items:center; gap:10px; padding:7px 8px; border:0; border-radius:var(--r-sm);
+    background:none; color:var(--muted); text-align:left;}
+  .ws-list button:hover{background:var(--raised); color:var(--ink);}
+  .ws-list button[aria-current="true"]{background:var(--raised); color:var(--ink);}
+  .ws-list button[aria-current="true"] .dot{background:var(--accent);}
+  .ws-list .name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .ws-new{display:flex; gap:6px;}
+  .ws-new .input{min-height:32px; padding:6px 10px; font-size:13px;}
+  .side-foot{margin-top:auto; border-top:1px solid var(--line); padding-top:14px; display:flex; align-items:center; gap:10px;}
+  .avatar{width:30px; height:30px; border-radius:50%; background:var(--raised); border:1px solid var(--line-2);
+    display:grid; place-items:center; font:600 12px/1 var(--mono); color:var(--accent-2); flex:none; text-transform:uppercase;}
+  .side-foot .who{min-width:0; flex:1; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+  .main{display:flex; flex-direction:column; min-width:0; min-height:0;}
+  .topbar{display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+    padding:14px 28px; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:var(--z-sticky); background:var(--bg);}
+  .topbar h1{font-size:16px;}
+  .topbar .meta{font:12px/1 var(--mono); color:var(--muted); margin-top:5px; min-height:12px;}
+  .content{flex:1; min-height:0; overflow-y:auto;}
+  .pane{max-width:1040px; margin:0 auto; padding:28px;}
+
+  /* ---------- chat ---------- */
+  .chat{display:flex; flex-direction:column; height:100%;}
+  .thread{flex:1; overflow-y:auto; padding:28px 28px 8px;}
+  .thread-inner{max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:28px;}
+  .q{align-self:flex-end; max-width:85%; background:var(--raised); border:1px solid var(--line); border-radius:var(--r) var(--r) 2px var(--r);
+    padding:10px 14px; white-space:pre-wrap;}
+  .a{display:flex; flex-direction:column; gap:12px;}
+  .a-head{display:flex; align-items:center; gap:10px; font:500 12px/1 var(--mono); color:var(--muted);}
+  .a-body{font-size:15px; line-height:1.7; white-space:pre-wrap; text-wrap:pretty;}
+  .cite{display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:18px; margin:0 2px; padding:0 4px;
+    border-radius:4px; border:1px solid color-mix(in srgb,var(--accent-2) 40%,transparent); color:var(--accent-2);
+    background:color-mix(in srgb,var(--accent-2) 8%,transparent); font:600 11px/1 var(--mono); vertical-align:2px; cursor:pointer;}
+  .cite:hover{background:color-mix(in srgb,var(--accent-2) 18%,transparent);}
+  .cite.dead{color:var(--faint); border-color:var(--line); background:none; cursor:default;}
+  .a-meta{display:flex; flex-wrap:wrap; gap:6px; align-items:center;}
+  .sources{border:1px solid var(--line); border-radius:var(--r); overflow:hidden;}
+  .sources-head{display:flex; justify-content:space-between; padding:9px 14px; background:var(--surface); border-bottom:1px solid var(--line);}
+  .src{border-top:1px solid var(--line);}
+  .sources-head + .src{border-top:0;}
+  .src > button{width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center;
+    padding:10px 14px; background:none; border:0; text-align:left;}
+  .src > button:hover{background:var(--surface);}
+  .src .n{font:600 12px/1 var(--mono); color:var(--accent-2); min-width:24px;}
+  .src .where{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .src .where small{color:var(--muted); font-size:12.5px; margin-left:8px;}
+  .score{display:flex; align-items:center; gap:8px; font:12px/1 var(--mono); color:var(--muted);}
+  .bar{width:48px; height:4px; border-radius:2px; background:var(--raised); overflow:hidden;}
+  .bar i{display:block; height:100%; background:var(--accent-2);}
+  .src .body{padding:2px 14px 14px 50px; color:var(--muted); font-size:13.5px; line-height:1.65; white-space:pre-wrap;}
+  .src.dim > button{opacity:.55;}
+  .src.hl{background:color-mix(in srgb,var(--accent-2) 6%,transparent);}
+  .src.hl > button{opacity:1;}
+  .thinking{display:inline-flex; align-items:center; gap:8px; color:var(--muted); font:13px/1 var(--mono);}
+
+  .empty{display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; padding:56px 20px; color:var(--muted);}
+  .empty h2{color:var(--ink); font-size:17px;}
+  .empty p{max-width:420px;}
+  .empty .icon-wrap{width:44px; height:44px; border-radius:10px; border:1px solid var(--line); background:var(--surface);
+    display:grid; place-items:center; color:var(--accent-2); margin-bottom:4px;}
+  .suggest{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:6px;}
+
+  .composer-wrap{padding:12px 28px 22px;}
+  .composer{max-width:780px; margin:0 auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px;
+    transition:border-color .15s;}
+  .composer:focus-within{border-color:var(--line-2);}
+  .composer textarea{width:100%; border:0; background:none; resize:none; padding:6px 6px 10px; min-height:44px; max-height:200px; line-height:1.5;}
+  .composer textarea:focus{outline:none;}
+  .composer-row{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;}
+  .hint{font:11.5px/1 var(--mono); color:var(--faint); text-align:center; margin-top:10px;}
+
+  /* ---------- documents ---------- */
+  .section-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;}
+  .section-head h2{font-size:15px;}
+  .section-head p{color:var(--muted); font-size:13px; margin-top:4px;}
+  .dropzone{display:flex; align-items:center; gap:16px; padding:18px 20px; border:1px dashed var(--line-2); border-radius:var(--r);
+    background:var(--surface); cursor:pointer; margin-bottom:12px; transition:border-color .15s,background-color .15s;}
+  .dropzone:hover{border-color:var(--muted);}
+  .dropzone.drag{border-color:var(--accent); background:color-mix(in srgb,var(--accent) 5%,var(--surface));}
+  .dropzone:focus-within{outline:2px solid var(--accent-2); outline-offset:2px;}
+  .dropzone .icon-wrap{width:40px; height:40px; border-radius:8px; background:var(--raised); display:grid; place-items:center; color:var(--muted); flex:none;}
+  .dropzone strong{display:block; font-weight:500;}
+  .dropzone span span{color:var(--muted); font-size:13px;}
+  .read-only .btn-danger{display:none;}
+  .banner{display:flex; gap:10px; align-items:center; padding:10px 14px; border:1px solid var(--line); border-radius:var(--r);
+    background:var(--surface); color:var(--muted); font-size:13px; margin-bottom:12px;}
+
+  .table-wrap{border:1px solid var(--line); border-radius:var(--r); overflow-x:auto; background:var(--surface);}
+  table{width:100%; border-collapse:collapse; font-size:13.5px;}
+  th{text-align:left; font:500 11px/1 var(--mono); color:var(--muted); text-transform:uppercase; padding:11px 14px;
+    border-bottom:1px solid var(--line); background:var(--surface); white-space:nowrap;}
+  td{padding:11px 14px; border-top:1px solid var(--line); vertical-align:middle;}
+  tbody tr:first-child td{border-top:0;}
+  th.num,td.num{text-align:right; white-space:nowrap;}
+  td.nowrap{white-space:nowrap;}
+  tbody tr:hover td{background:color-mix(in srgb,var(--raised) 60%,transparent);}
+  tr.click{cursor:pointer;}
+  tr.sel td{background:var(--raised);}
+  tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent);}
+  td .sub{display:block; color:var(--muted); font-size:12.5px; margin-top:2px;}
+  td .fail{display:block; color:var(--bad); font-size:12.5px; margin-top:3px;}
+  .file{display:flex; align-items:center; gap:10px; min-width:0;}
+  .file .icon{color:var(--faint);}
+  .skel{height:12px; border-radius:3px; background:var(--raised); animation:pulse 1.2s ease-out infinite;}
+  .table-empty{padding:36px 20px; text-align:center; color:var(--muted);}
+
+  /* ---------- evaluations ---------- */
+  .eval-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start;}
+  details.card > summary{list-style:none; cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; font-weight:500;}
+  details.card > summary::-webkit-details-marker{display:none;}
+  details.card > summary .icon{transition:transform .15s; color:var(--muted);}
+  details.card[open] > summary .icon{transform:rotate(45deg);}
+  details.card .inner{padding:0 16px 16px; display:flex; flex-direction:column; gap:10px;}
+  textarea.code{font:12.5px/1.6 var(--mono); min-height:180px; resize:vertical;}
+  .block{margin-top:32px;}
+  .run-form{display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:12px 14px; margin-bottom:12px;}
+  .run-form .field{flex-direction:row; align-items:center; gap:8px;}
+  .run-form .input{width:68px; min-height:30px; padding:4px 8px;}
+  .run-form select.input{width:auto;}
+  .check{display:inline-flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; cursor:pointer;}
+  .check input{accent-color:var(--accent); width:15px; height:15px; margin:0;}
+  .run-form .btn-primary{margin-left:auto;}
+  .metrics{display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; margin-bottom:16px;}
+  .stat{padding:12px 14px;}
+  .stat .v{font:600 22px/1.2 var(--mono); font-variant-numeric:tabular-nums;}
+  .stat.key .v{color:var(--accent);}
+  .stat .l{font:500 11px/1 var(--mono); color:var(--muted); text-transform:uppercase; margin-top:6px;}
+  .ranks{display:flex; gap:4px;}
+  .rank{width:22px; height:22px; border-radius:4px; display:grid; place-items:center; font:500 11px/1 var(--mono);
+    border:1px solid var(--line); color:var(--faint); background:var(--raised);}
+  .rank.hit{border-color:color-mix(in srgb,var(--ok) 50%,transparent); color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,transparent);}
+  .ranks-sub{font:11.5px/1 var(--mono); color:var(--faint); margin-top:6px; white-space:nowrap;}
+  #runDetail{scroll-margin-top:12px;}
+
+  /* ---------- dialog ---------- */
+  dialog{border:1px solid var(--line-2); border-radius:12px; background:var(--surface); color:var(--ink); padding:22px; width:min(420px,calc(100vw - 32px));}
+  dialog::backdrop{background:rgb(0 0 0 / .6);}
+  dialog h2{font-size:16px;}
+  dialog p{color:var(--muted); margin-top:8px;}
+  dialog .actions{display:flex; justify-content:flex-end; gap:8px; margin-top:20px;}
+  .btn-destructive{background:var(--bad); border-color:var(--bad); color:#1a0606; font-weight:600;}
+  .btn-destructive:hover{background:var(--bad); opacity:.9;}
+
+  /* ---------- small screens ---------- */
+  @media (max-width:860px){
+    .shell{grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); height:auto; min-height:100dvh;}
+    .side{border-right:0; border-bottom:1px solid var(--line); gap:12px;}
+    .ws-list{flex-direction:row; flex-wrap:wrap;} .ws-list button{width:auto;}
+    .side-foot{margin-top:0;}
+    .topbar,.pane,.thread,.composer-wrap{padding-left:16px; padding-right:16px;}
+    .eval-grid{grid-template-columns:1fr;}
+    .content,.thread{overflow:visible;}
+    .chat{height:auto; min-height:70dvh;}
+    .composer-wrap{position:sticky; bottom:0; z-index:var(--z-sticky); background:var(--bg); padding-bottom:max(14px,env(safe-area-inset-bottom));}
+    .hint{display:none;}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none !important; transition:none !important;}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand"><span class="mark">Index</span><span class="sub">Knowledge platform</span></div>
-    <div class="who" id="who" hidden>
-      <select id="orgSelect" aria-label="Organization"></select>
-      <span id="whoEmail"></span>
-      <button class="ghost" id="logoutBtn">Sign out</button>
-    </div>
-  </header>
 
-  <!-- sign in / register -->
-  <section class="panel auth" id="authView" hidden>
-    <div class="tabs">
-      <button class="tab on" data-auth="login">Sign in</button>
-      <button class="tab" data-auth="register">Create account</button>
-    </div>
-    <form id="authForm">
-      <input id="email" type="email" placeholder="email" autocomplete="username" required />
-      <input id="password" type="password" placeholder="password (8+ characters)" autocomplete="current-password" required minlength="8" />
-      <input id="fullName" placeholder="your name (optional)" hidden />
-      <input id="orgName" placeholder="organization name" hidden />
-      <button class="btn" type="submit" id="authSubmit">Sign in</button>
-      <div class="err" id="authErr"></div>
-    </form>
-  </section>
+<!-- Icons (Iconoir, MIT), drawn once and reused with <use>. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-chat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path fill="currentColor" d="M17 12.5a.5.5 0 1 0 0-1a.5.5 0 0 0 0 1m-5 0a.5.5 0 1 0 0-1a.5.5 0 0 0 0 1m-5 0a.5.5 0 1 0 0-1a.5.5 0 0 0 0 1"/><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2S2 6.477 2 12c0 1.821.487 3.530 1.338 5L2.5 21.5l4.5-.838A9.96 9.960 0 0 0 12 22"/></g></symbol>
+    <symbol id="i-page" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M4 21.4V2.6a.6.6 0 0 1 .6-.6h11.652a.6.6 0 0 1 .424.176l3.148 3.148A.6.6 0 0 1 20 5.75V21.4a.6.6 0 0 1-.6.6H4.6a.6.6 0 0 1-.6-.6M8 10h8m-8 8h8m-8-4h4"/><path d="M16 2v3.4a.6.6 0 0 0 .6.6H20"/></g></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 20h12m-6-4V4m0 0l3.5 3.5M12 4L8.5 7.5"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 12h7m0 0l-3 3m3-3l-3-3m3-3V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M22.153 3.553L11.176 21.004l-1.670-8.596L2 7.898zM9.456 12.444l12.696-8.890"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m20 9l-1.995 11.346A2 2 0 0 1 16.035 22h-8.070a2 2 0 0 1-1.970-1.654L4 9m17-3h-5.625M3 6h5.625m0 0V4a2 2 0 0 1 2-2h2.750a2 2 0 0 1 2 2v2m-6.750 0h6.750"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 12h6m6 0h-6m0 0V6m0 6v6"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M20.043 21H3.957c-1.538 0-2.500-1.664-1.734-2.997l8.043-13.988c.770-1.337 2.699-1.337 3.468 0l8.043 13.988C22.543 19.336 21.580 21 20.043 21ZM12 9v4"/><path stroke-linejoin="round" d="m12 17.010l.010-.011"/></g></symbol>
+  </defs>
+</svg>
 
-  <!-- main app -->
-  <div class="layout" id="appView" hidden>
-    <aside class="panel">
-      <h2>Workspaces</h2>
+<!-- ===================== sign in / register ===================== -->
+<main class="auth" id="authView" hidden>
+  <div class="auth-box">
+    <div class="wordmark"><span class="glyph" aria-hidden="true">i</span>Index</div>
+    <div class="auth-head">
+      <h1 id="authTitle">Sign in to your organisation</h1>
+      <p>Answers from your own documents, with every claim cited.</p>
+    </div>
+    <div class="card">
+      <div class="seg" role="tablist" aria-label="Sign in or create an account">
+        <button type="button" role="tab" data-auth="login" aria-selected="true">Sign in</button>
+        <button type="button" role="tab" data-auth="register" aria-selected="false">Create account</button>
+      </div>
+      <form id="authForm" novalidate>
+        <div class="field"><label class="label" for="email">Email</label>
+          <input class="input" id="email" type="email" autocomplete="username" required /></div>
+        <div class="field"><label class="label" for="password">Password</label>
+          <input class="input" id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="8 or more characters" /></div>
+        <div class="field" id="fullNameField" hidden><label class="label" for="fullName">Your name (optional)</label>
+          <input class="input" id="fullName" autocomplete="name" /></div>
+        <div class="field" id="orgNameField" hidden><label class="label" for="orgName">Organisation</label>
+          <input class="input" id="orgName" autocomplete="organization" /></div>
+        <div class="err" id="authErr" role="alert"></div>
+        <button class="btn btn-primary" type="submit" id="authSubmit">Sign in</button>
+      </form>
+    </div>
+    <div class="auth-foot"><span>BM25 + dense · RRF</span><span>streamed answers</span><span>role-based access</span></div>
+  </div>
+</main>
+
+<!-- ===================== application ===================== -->
+<div class="shell" id="appView" hidden>
+  <aside class="side" aria-label="Workspaces">
+    <div class="wordmark"><span class="glyph" aria-hidden="true">i</span>Index</div>
+
+    <div class="side-section">
+      <label class="label" for="orgSelect">Organisation</label>
+      <select class="input" id="orgSelect"></select>
+    </div>
+
+    <nav class="side-section" aria-labelledby="wsLabel">
+      <span class="label" id="wsLabel">Workspaces</span>
       <ul class="ws-list" id="wsList"></ul>
       <form class="ws-new" id="wsForm">
-        <input id="wsName" placeholder="new workspace name" required maxlength="255" />
-        <button class="ghost" type="submit">Create workspace</button>
-        <div class="err" id="wsErr"></div>
+        <label class="sr-only" for="wsName">New workspace name</label>
+        <input class="input" id="wsName" placeholder="New workspace" required maxlength="255" />
+        <button class="btn btn-sm btn-icon" type="submit" aria-label="Create workspace"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
       </form>
-    </aside>
+      <div class="err" id="wsErr" role="alert"></div>
+    </nav>
 
-    <main class="panel">
-      <div class="tabs">
-        <button class="tab on" data-view="chat">Chat</button>
-        <button class="tab" data-view="docs">Documents</button>
-        <button class="tab" data-view="evals">Evaluations</button>
+    <div class="side-foot">
+      <span class="avatar" id="avatar" aria-hidden="true"></span>
+      <span class="who" id="whoEmail"></span>
+      <button class="btn btn-icon btn-ghost" id="logoutBtn" aria-label="Sign out" title="Sign out"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="wsTitle">No workspace</h1>
+        <div class="meta" id="wsMeta" aria-live="polite"></div>
       </div>
+      <div class="seg" role="tablist" aria-label="Views">
+        <button type="button" role="tab" data-view="chat" aria-selected="true">Chat</button>
+        <button type="button" role="tab" data-view="docs" aria-selected="false">Documents</button>
+        <button type="button" role="tab" data-view="evals" aria-selected="false">Evaluations</button>
+      </div>
+    </header>
 
-      <section id="view-chat" class="chat">
-        <div class="scroll" id="chatScroll">
-          <div class="empty" id="chatEmpty"><span class="glyph">ask the corpus</span>
-            Answers come only from this workspace's documents, with numbered citations.</div>
-        </div>
-        <form class="composer" id="chatForm">
-          <input id="question" placeholder="Ask a question about this workspace's documents" maxlength="2000" autocomplete="off" />
-          <select id="mode" aria-label="Retrieval mode">
-            <option value="hybrid">hybrid</option><option value="dense">dense</option><option value="sparse">keyword</option>
-          </select>
-          <button class="btn" type="submit" id="askBtn">Ask</button>
-        </form>
-      </section>
-
-      <section id="view-docs" hidden>
-        <label class="dropzone" id="dropzone">
-          <strong>Drop a PDF, TXT or MD file here</strong>
-          <span class="small">or click to choose · it is chunked, embedded and indexed for this workspace</span>
-          <input type="file" id="fileInput" accept=".pdf,.txt,.md" multiple hidden />
-        </label>
-        <div class="err" id="docErr"></div>
-        <table>
-          <thead><tr><th>File</th><th>Status</th><th class="num">Chunks</th><th class="num">Pages</th><th class="num">Size</th><th>Added</th><th></th></tr></thead>
-          <tbody id="docRows"></tbody>
-        </table>
-        <div class="empty" id="docsEmpty" hidden>No documents yet.</div>
-      </section>
-
-      <section id="view-evals" hidden>
-        <div class="split">
-          <div>
-            <h2>Datasets</h2>
-            <table><thead><tr><th>Name</th><th class="num">Questions</th></tr></thead><tbody id="dsRows"></tbody></table>
-            <div class="empty" id="dsEmpty" hidden>No datasets yet.</div>
-          </div>
-          <div>
-            <h2>New dataset</h2>
-            <textarea id="dsJson" spellcheck="false" placeholder='{"name": "smoke", "items": [{"question": "...", "relevant_refs": [{"filename": "handbook.md", "quote": "a phrase from the answer"}], "expected_answer": "..."}]}'></textarea>
-            <div class="row" style="margin-top:8px"><button class="ghost" id="dsCreate">Create dataset</button></div>
-            <div class="err" id="dsErr"></div>
+    <div class="content">
+      <!-- chat -->
+      <section id="view-chat" class="chat" role="tabpanel" aria-label="Chat">
+        <div class="thread" id="chatScroll">
+          <div class="thread-inner" id="thread" aria-live="polite">
+            <div class="empty" id="chatEmpty">
+              <span class="icon-wrap"><svg class="icon-lg" aria-hidden="true"><use href="#i-chat"/></svg></span>
+              <h2 id="emptyTitle">Ask this workspace a question</h2>
+              <p id="emptyText">Answers come only from this workspace's documents, and every claim cites the passage it came from.</p>
+              <div class="suggest" id="emptyAction"></div>
+            </div>
           </div>
         </div>
-
-        <div class="section" id="runsBox" hidden>
-          <h2>Runs · <span id="dsTitle"></span></h2>
-          <form class="row" id="runForm">
-            <select id="runMode"><option>hybrid</option><option>dense</option><option>sparse</option></select>
-            <label class="small muted">top_k <input id="runTopK" type="number" value="5" min="1" max="50" style="width:64px" /></label>
-            <label class="small muted"><input id="runRerank" type="checkbox" /> rerank</label>
-            <label class="small muted"><input id="runGenerate" type="checkbox" /> score answers</label>
-            <button class="btn" type="submit" id="runBtn">Run evaluation</button>
+        <div class="composer-wrap">
+          <form class="composer" id="chatForm">
+            <label class="sr-only" for="question">Question</label>
+            <textarea id="question" rows="1" maxlength="2000" placeholder="Ask about this workspace's documents"></textarea>
+            <div class="composer-row">
+              <div class="seg" role="radiogroup" aria-label="Retrieval mode">
+                <label><input type="radio" name="mode" value="hybrid" checked /><span>hybrid</span></label>
+                <label><input type="radio" name="mode" value="dense" /><span>dense</span></label>
+                <label><input type="radio" name="mode" value="sparse" /><span>keyword</span></label>
+              </div>
+              <button class="btn btn-primary" type="submit" id="askBtn"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Ask</button>
+            </div>
           </form>
-          <div class="err" id="runErr"></div>
-          <table style="margin-top:10px"><thead><tr><th>Started</th><th>Config</th><th>Status</th><th class="num">Recall@k</th><th class="num">MRR</th><th class="num">nDCG@k</th></tr></thead>
-            <tbody id="runRows"></tbody></table>
-        </div>
-
-        <div class="section" id="runDetail" hidden>
-          <h2>Run detail</h2>
-          <div class="metrics" id="runMetrics"></div>
-          <table><thead><tr><th>Question</th><th>Type</th><th class="num">Recall</th><th>Relevant / retrieved</th></tr></thead>
-            <tbody id="resultRows"></tbody></table>
+          <p class="hint">Enter to send · Shift+Enter for a new line</p>
         </div>
       </section>
-    </main>
+
+      <!-- documents -->
+      <section id="view-docs" class="pane" role="tabpanel" aria-label="Documents" hidden>
+        <div class="section-head">
+          <div><h2>Documents</h2><p>Each file is split into passages, embedded and indexed for this workspace only.</p></div>
+        </div>
+        <label class="dropzone" id="dropzone">
+          <span class="icon-wrap"><svg class="icon-lg" aria-hidden="true"><use href="#i-upload"/></svg></span>
+          <span><strong>Drop PDF, TXT or Markdown files, or click to choose</strong>
+            <span>Indexing takes a few seconds a file.</span></span>
+          <input type="file" id="fileInput" accept=".pdf,.txt,.md" multiple class="sr-only" />
+        </label>
+        <div class="banner" id="readOnly" hidden><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>
+          You can read and ask questions here; uploading and deleting need the editor role.</div>
+        <div class="err" id="docErr" role="alert"></div>
+        <div class="note" id="docProgress" aria-live="polite"></div>
+        <div class="table-wrap" style="margin-top:12px">
+          <table>
+            <thead><tr><th>File</th><th>Status</th><th class="num">Chunks</th><th class="num">Pages</th><th class="num">Size</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="docRows"></tbody>
+          </table>
+          <div class="table-empty" id="docsEmpty" hidden>No documents yet. Upload one above to start asking questions.</div>
+        </div>
+      </section>
+
+      <!-- evaluations -->
+      <section id="view-evals" class="pane" role="tabpanel" aria-label="Evaluations" hidden>
+        <div class="section-head">
+          <div><h2>Evaluations</h2><p>Labelled questions that score retrieval: recall, MRR and nDCG for each run.</p></div>
+        </div>
+        <div class="eval-grid">
+          <div class="table-wrap">
+            <table><thead><tr><th>Dataset</th><th class="num">Questions</th></tr></thead><tbody id="dsRows"></tbody></table>
+            <div class="table-empty" id="dsEmpty" hidden>No datasets yet. Create one to score this workspace's search.</div>
+          </div>
+          <details class="card" id="dsNew">
+            <summary>New dataset <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <div class="inner">
+              <label class="label" for="dsJson">Dataset JSON</label>
+              <textarea class="input code" id="dsJson" spellcheck="false" placeholder='{"name": "smoke", "items": [{"question": "...", "relevant_refs": [{"filename": "handbook.md", "quote": "a phrase from the answer"}], "expected_answer": "..."}]}'></textarea>
+              <div class="err" id="dsErr" role="alert"></div>
+              <div><button class="btn" type="button" id="dsCreate">Create dataset</button></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="block" id="runsBox" hidden>
+          <div class="section-head"><div><h2>Runs · <span id="dsTitle"></span></h2><p>Every run is stored, so configurations can be compared on the same questions.</p></div></div>
+          <form class="card run-form" id="runForm">
+            <div class="field"><label class="label" for="runMode">Mode</label>
+              <select class="input" id="runMode"><option value="hybrid">hybrid</option><option value="dense">dense</option><option value="sparse">keyword</option></select></div>
+            <div class="field"><label class="label" for="runTopK">top k</label>
+              <input class="input" id="runTopK" type="number" value="5" min="1" max="50" /></div>
+            <label class="check"><input id="runRerank" type="checkbox" />Rerank</label>
+            <label class="check"><input id="runGenerate" type="checkbox" />Score answers</label>
+            <button class="btn btn-primary" type="submit" id="runBtn">Run evaluation</button>
+          </form>
+          <div class="err" id="runErr" role="alert"></div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Started</th><th>Configuration</th><th>Status</th><th class="num">Recall@k</th><th class="num">MRR</th><th class="num">nDCG@k</th></tr></thead>
+              <tbody id="runRows"></tbody></table>
+            <div class="table-empty" id="runsEmpty" hidden>No runs yet. Pick a configuration above and run it.</div>
+          </div>
+        </div>
+
+        <div class="block" id="runDetail" hidden>
+          <div class="section-head"><div><h2>Run detail</h2><p id="runDetailSub"></p></div></div>
+          <div class="metrics" id="runMetrics"></div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Question</th><th>Type</th><th class="num">Recall</th><th>Retrieved, by rank</th></tr></thead>
+              <tbody id="resultRows"></tbody></table>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </div>
+
+<dialog id="confirmDlg" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div class="actions">
+      <button class="btn" value="cancel" autofocus>Cancel</button>
+      <button class="btn btn-destructive" value="ok" id="confirmOk">Delete</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 "use strict";
@@ -236,7 +475,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   access: localStorage.getItem("idx.access"), refresh: localStorage.getItem("idx.refresh"),
   user: null, orgs: [], org: localStorage.getItem("idx.org"), workspaces: [],
-  ws: localStorage.getItem("idx.ws"), view: "chat", dataset: null, run: null,
+  ws: localStorage.getItem("idx.ws"), view: "chat", dataset: null, run: null, docs: null,
 };
 
 /* Build DOM nodes without innerHTML, so document text can never inject markup. */
@@ -250,6 +489,23 @@ function el(tag, attrs = {}, ...kids) {
   }
   for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : String(k));
   return n;
+}
+const SVG = "http://www.w3.org/2000/svg";
+function icon(name, cls = "icon") {
+  const s = document.createElementNS(SVG, "svg"); s.setAttribute("class", cls); s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS(SVG, "use"); u.setAttribute("href", `#i-${name}`); s.append(u); return s;
+}
+const dot = (kind) => el("span", {class: `dot ${kind || ""}`, "aria-hidden": "true"});
+
+/* Confirmation for irreversible actions, in a real dialog rather than window.confirm. */
+function confirmAction(title, text, okLabel = "Delete") {
+  const d = $("confirmDlg");
+  $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmOk").textContent = okLabel;
+  d.returnValue = "";
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), {once: true});
+    d.showModal();
+  });
 }
 
 /* ---------- API with token refresh ---------- */
@@ -270,6 +526,8 @@ async function raw(path, opts = {}, retry = true) {
   if (state.access) headers.Authorization = `Bearer ${state.access}`;
   if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
   const res = await fetch(API + path, {...opts, headers});
+  // A 401 from signing in means wrong credentials, not an expired session: let its message through.
+  if (res.status === 401 && (path === "/auth/login" || path === "/auth/register")) return res;
   if (res.status === 401 && retry && await tryRefresh()) return raw(path, opts, false);
   if (res.status === 401) { signOut(); throw new Error("Your session has expired. Sign in again."); }
   return res;
@@ -295,17 +553,24 @@ const wsPath = () => `/organizations/${state.org}/workspaces/${state.ws}`;
 let authMode = "login";
 document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("click", () => {
   authMode = b.dataset.auth;
-  document.querySelectorAll("[data-auth]").forEach((x) => x.classList.toggle("on", x === b));
-  $("fullName").hidden = $("orgName").hidden = authMode === "login";
-  $("orgName").required = authMode === "register";
-  $("password").autocomplete = authMode === "login" ? "current-password" : "new-password";
-  $("authSubmit").textContent = authMode === "login" ? "Sign in" : "Create account";
+  document.querySelectorAll("[data-auth]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  const reg = authMode === "register";
+  $("fullNameField").hidden = $("orgNameField").hidden = !reg;
+  $("orgName").required = reg;
+  $("password").autocomplete = reg ? "new-password" : "current-password";
+  $("authSubmit").textContent = reg ? "Create account" : "Sign in";
+  $("authTitle").textContent = reg ? "Create an organisation" : "Sign in to your organisation";
   $("authErr").textContent = "";
 }));
 $("authForm").addEventListener("submit", async (e) => {
-  e.preventDefault(); $("authErr").textContent = ""; $("authSubmit").disabled = true;
+  e.preventDefault(); $("authErr").textContent = "";
+  const email = $("email").value.trim(), password = $("password").value;
+  if (!email.includes("@")) { $("authErr").textContent = "Enter your email address."; $("email").focus(); return; }
+  if (password.length < 8) { $("authErr").textContent = "Passwords are at least 8 characters."; $("password").focus(); return; }
+  if (authMode === "register" && !$("orgName").value.trim()) { $("authErr").textContent = "Name your organisation."; $("orgName").focus(); return; }
+  $("authSubmit").disabled = true;
   try {
-    const body = {email: $("email").value.trim(), password: $("password").value};
+    const body = {email, password};
     if (authMode === "register") Object.assign(body, {full_name: $("fullName").value.trim() || null,
                                                        organization_name: $("orgName").value.trim()});
     const d = await api(`/auth/${authMode}`, {method: "POST", json: body});
@@ -322,15 +587,14 @@ async function signOut() {
 }
 $("logoutBtn").addEventListener("click", signOut);
 
-function show(signedIn) {
-  $("authView").hidden = signedIn; $("appView").hidden = !signedIn; $("who").hidden = !signedIn;
-}
+function show(signedIn) { $("authView").hidden = signedIn; $("appView").hidden = !signedIn; }
 
 /* ---------- orgs & workspaces ---------- */
 async function boot() {
   if (!state.access) return show(false);
   try { state.user = await api("/auth/me"); } catch { return show(false); }
-  $("whoEmail").textContent = state.user.email;
+  $("whoEmail").textContent = state.user.email; $("whoEmail").title = state.user.email;
+  $("avatar").textContent = (state.user.full_name || state.user.email).slice(0, 1);
   state.orgs = await api("/organizations");
   if (!state.orgs.some((o) => o.id === state.org)) state.org = state.orgs[0]?.id || null;
   $("orgSelect").replaceChildren(...state.orgs.map((o) => el("option", {value: o.id, selected: o.id === state.org}, o.name)));
@@ -348,17 +612,26 @@ async function loadWorkspaces() {
 }
 function renderWorkspaces() {
   $("wsList").replaceChildren(...state.workspaces.map((w) => el("li", {}, el("button", {
-    class: w.id === state.ws ? "on" : "", onclick: () => selectWorkspace(w.id)}, w.name))));
+    "aria-current": w.id === state.ws ? "true" : null, onclick: () => selectWorkspace(w.id)},
+    dot(), el("span", {class: "name"}, w.name)))));
 }
 function selectWorkspace(id) {
   state.ws = id; if (id) localStorage.setItem("idx.ws", id);
-  state.dataset = state.run = null;
+  state.dataset = state.run = null; state.docs = null;
+  $("readOnly").hidden = true; $("dropzone").hidden = false; $("docErr").textContent = "";
+  $("view-docs").classList.remove("read-only");
+  const w = state.workspaces.find((x) => x.id === id);
+  $("wsTitle").textContent = w ? w.name : "No workspace";
+  $("wsMeta").textContent = w ? "" : "Create a workspace to begin.";
+  $("chatForm").querySelectorAll("textarea,button").forEach((c) => (c.disabled = !w));
   renderWorkspaces(); resetChat(); refreshView();
+  if (w && state.view !== "docs") loadDocs();
 }
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "workspace";
 $("wsForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("wsErr").textContent = "";
   const name = $("wsName").value.trim();
+  if (!name) return;
   try {
     const w = await api(`/organizations/${state.org}/workspaces`, {method: "POST", json: {name, slug: slugify(name)}});
     $("wsName").value = ""; state.ws = w.id; await loadWorkspaces();
@@ -366,11 +639,12 @@ $("wsForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- views ---------- */
-document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
-  state.view = b.dataset.view;
-  document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x === b));
+function setView(v) {
+  state.view = v;
+  document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.view === v)));
   refreshView();
-}));
+}
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 function refreshView() {
   for (const v of ["chat", "docs", "evals"]) $(`view-${v}`).hidden = state.view !== v;
   if (!state.ws) return;
@@ -379,32 +653,49 @@ function refreshView() {
 }
 
 /* ---------- chat (streamed) ---------- */
-function resetChat() { $("chatScroll").replaceChildren($("chatEmpty")); $("chatEmpty").hidden = false; }
+function resetChat() {
+  $("thread").replaceChildren($("chatEmpty")); $("chatEmpty").hidden = false; renderEmpty();
+}
+function renderEmpty() {
+  // An empty workspace differs from a first question: with no documents, the next step is to upload some.
+  const none = state.docs && state.docs.length === 0;
+  $("emptyTitle").textContent = !state.ws ? "No workspace yet" : none ? "This workspace has no documents" : "Ask this workspace a question";
+  $("emptyText").textContent = !state.ws ? "Create a workspace in the sidebar, then upload documents to it."
+    : none ? "Upload PDF, text or Markdown files first; answers come only from them."
+    : "Answers come only from this workspace's documents, and every claim cites the passage it came from.";
+  $("emptyAction").replaceChildren(...(state.ws && none
+    ? [el("button", {class: "btn btn-sm", type: "button", onclick: () => setView("docs")}, icon("upload"), "Upload documents")] : []));
+}
 const scrollDown = () => { const s = $("chatScroll"); s.scrollTop = s.scrollHeight; };
 
 function renderAnswer(target, text, sourceCount, onCite) {
-  // Text with [n] markers turned into clickable superscripts; markers naming no source are greyed.
+  // [n] and [n, m] markers become clickable chips (the server parses both the same way);
+  // a number naming no retrieved source is greyed.
   const parts = []; let last = 0;
-  for (const m of text.matchAll(/\[(\d{1,3})\]/g)) {
+  for (const m of text.matchAll(/\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g)) {
     parts.push(text.slice(last, m.index));
-    const n = Number(m[1]);
-    parts.push(n >= 1 && n <= sourceCount
-      ? el("span", {class: "cite", title: `source ${n}`, onclick: () => onCite(n)}, `[${n}]`)
-      : el("span", {class: "cite dead", title: "not a retrieved source"}, `[${n}]`));
+    for (const n of m[1].split(",").map(Number)) {
+      parts.push(n >= 1 && n <= sourceCount
+        ? el("button", {type: "button", class: "cite", "aria-label": `Show source ${n}`, onclick: () => onCite(n)}, String(n))
+        : el("span", {class: "cite dead", title: "Not a retrieved source"}, String(n)));
+    }
     last = m.index + m[0].length;
   }
   parts.push(text.slice(last));
   target.replaceChildren(...parts);
 }
 
-function sourceRow(s) {
-  const where = [s.filename || "document", s.page_number != null ? `p.${s.page_number}` : null, s.section_title]
-    .filter(Boolean).join(" · ");
-  const row = el("div", {class: "src", "data-n": s.n},
-    el("span", {class: "n"}, `[${s.n}]`), where,
-    el("span", {class: "muted small"}, `  score ${Number(s.score).toFixed(3)}`),
-    el("div", {class: "body"}, s.text || ""));
-  row.addEventListener("click", () => row.classList.toggle("open"));
+function sourceRow(s, maxScore) {
+  const where = [s.page_number != null ? `p.${s.page_number}` : null, s.section_title].filter(Boolean).join(" · ");
+  const pct = maxScore > 0 ? Math.max(4, Math.round((Number(s.score) / maxScore) * 100)) : 0;
+  const body = el("div", {class: "body", hidden: true}, s.text || "");
+  const btn = el("button", {type: "button", "aria-expanded": "false"},
+    el("span", {class: "n"}, `[${s.n}]`),
+    el("span", {class: "where"}, s.filename || "document", where ? el("small", {}, where) : null),
+    el("span", {class: "score"}, el("span", {class: "bar", "aria-hidden": "true"}, el("i", {style: `width:${pct}%`})),
+      Number(s.score).toFixed(3)));
+  const row = el("div", {class: "src", "data-n": s.n}, btn, body);
+  btn.addEventListener("click", () => { body.hidden = !body.hidden; btn.setAttribute("aria-expanded", String(!body.hidden)); });
   return row;
 }
 
@@ -427,41 +718,59 @@ async function* sse(res) {
   }
 }
 
+const q = $("question");
+const grow = () => { q.style.height = "auto"; q.style.height = `${Math.min(q.scrollHeight, 200)}px`; };
+q.addEventListener("input", grow);
+q.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("chatForm").requestSubmit(); }
+});
+
 $("chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const q = $("question").value.trim();
-  if (!q || !state.ws) return;
-  $("question").value = ""; $("askBtn").disabled = true; $("chatEmpty").hidden = true;
-  $("chatScroll").append(el("div", {class: "msg user"}, el("div", {class: "role"}, "you"), el("div", {class: "bubble"}, q)));
-  const bubble = el("div", {class: "bubble"}, el("span", {class: "muted"}, "searching…"));
-  const meta = el("div", {class: "meta-line"});
+  const question = q.value.trim();
+  if (!question || !state.ws || $("askBtn").disabled) return;
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  q.value = ""; grow(); $("askBtn").disabled = true; $("chatEmpty").hidden = true;
+  $("thread").append(el("div", {class: "q"}, question));
+  const statusText = el("span", {}, "Searching the workspace…");
+  const bubble = el("div", {class: "a-body"}, el("span", {class: "thinking"}, dot("live"), statusText));
+  const head = el("div", {class: "a-head"}, el("span", {}, "Index"));
+  const meta = el("div", {class: "a-meta"});
   const srcBox = el("div", {class: "sources", hidden: true});
-  $("chatScroll").append(el("div", {class: "msg"}, el("div", {class: "role"}, "index"), bubble, meta, srcBox));
+  $("thread").append(el("article", {class: "a"}, head, bubble, meta, srcBox));
   scrollDown();
 
   let sources = [], text = "";
   const highlight = (n) => srcBox.querySelectorAll(".src").forEach((r) => {
-    const on = Number(r.dataset.n) === n; r.classList.toggle("hl", on); if (on) r.classList.add("open");
+    const on = Number(r.dataset.n) === n; r.classList.toggle("hl", on);
+    if (on) { r.querySelector(".body").hidden = false; r.querySelector("button").setAttribute("aria-expanded", "true");
+              r.scrollIntoView({block: "nearest", behavior: "smooth"}); }
   });
   try {
-    const res = await raw(`${wsPath()}/chat/stream`, {method: "POST", json: {question: q, mode: $("mode").value, top_k: 5}});
+    const res = await raw(`${wsPath()}/chat/stream`, {method: "POST", json: {question, mode, top_k: 5}});
     if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error?.message || `Request failed (${res.status})`); }
     for await (const {event, data} of sse(res)) {
       if (event === "sources") {
         sources = data.sources;
         if (!sources.length) bubble.textContent = "";
-        else { bubble.replaceChildren(); srcBox.hidden = false;
-               srcBox.replaceChildren(el("div", {class: "role"}, "sources"), ...sources.map(sourceRow)); }
-        meta.textContent = `${data.mode} retrieval · ${sources.length} sources${data.reranked ? " · reranked" : ""}`;
+        else {
+          statusText.textContent = "Writing the answer…";
+          const max = Math.max(...sources.map((s) => Number(s.score) || 0));
+          srcBox.hidden = false;
+          srcBox.replaceChildren(el("div", {class: "sources-head"}, el("span", {class: "label"}, "Sources"),
+            el("span", {class: "label"}, "Score")), ...sources.map((s) => sourceRow(s, max)));
+        }
+        meta.replaceChildren(el("span", {class: "chip"}, data.mode === "sparse" ? "keyword" : data.mode),
+          el("span", {class: "chip"}, `${sources.length} sources`), data.reranked ? el("span", {class: "chip"}, "reranked") : null);
       } else if (event === "token") {
         text += data.text; renderAnswer(bubble, text, sources.length, highlight);
       } else if (event === "done") {
-        if (!sources.length) bubble.textContent = "Nothing in this workspace matches that question.";
+        if (!sources.length) bubble.textContent = "Nothing in this workspace matches that question. Try other words, or keyword mode for exact terms.";
         const cited = data.citations.length;
-        meta.append("  ", el("span", {class: `badge ${data.evidence_sufficient ? "ok" : "warn"}`},
-          data.evidence_sufficient ? `${cited} cited` : "no citations"));
+        meta.append(el("span", {class: `chip ${data.evidence_sufficient ? "ok" : "warn"}`},
+          dot(data.evidence_sufficient ? "ok" : "warn"), data.evidence_sufficient ? `${cited} cited` : "no citations"));
         if (cited) srcBox.querySelectorAll(".src").forEach((r) => {
-          if (!data.citations.some((c) => c.n === Number(r.dataset.n))) r.style.opacity = .55;
+          if (!data.citations.some((c) => c.n === Number(r.dataset.n))) r.classList.add("dim");
         });
       } else if (event === "error") {
         throw new Error(data.message);
@@ -469,43 +778,68 @@ $("chatForm").addEventListener("submit", async (e) => {
       scrollDown();
     }
   } catch (err) {
-    bubble.replaceChildren(el("span", {class: "err"}, err.message));
-  } finally { $("askBtn").disabled = false; $("question").focus(); }
+    bubble.replaceChildren(el("span", {class: "err", role: "alert"}, icon("warn"), err.message));
+  } finally { $("askBtn").disabled = false; q.focus(); }
 });
 
 /* ---------- documents ---------- */
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`;
 const fmtDate = (s) => s ? new Date(s).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : "";
-const statusBadge = (s) => el("span", {class: `badge ${s === "indexed" ? "ok" : s === "failed" ? "bad" : "warn"}`}, s);
+const fmtInt = (n) => Number(n || 0).toLocaleString();
+const statusCell = (s) => el("span", {class: "status"}, dot(s === "indexed" ? "ok" : s === "failed" ? "bad" : "live"), s);
+const skeleton = (cols, rows = 4) => Array.from({length: rows}, () =>
+  el("tr", {}, ...Array.from({length: cols}, (_, i) => el("td", {}, el("div", {class: "skel", style: `width:${i ? 50 : 70}%`})))));
 
+function renderMeta() {
+  if (!state.docs) return;
+  const chunks = state.docs.reduce((a, d) => a + (d.chunk_count || 0), 0);
+  $("wsMeta").textContent = `${fmtInt(state.docs.length)} documents · ${fmtInt(chunks)} chunks`;
+}
 async function loadDocs() {
+  const ws = state.ws;
+  if (!state.docs) { $("docRows").replaceChildren(...skeleton(7)); $("docsEmpty").hidden = true; }
   let docs;
-  try { docs = await api(`${wsPath()}/documents`); } catch (err) { $("docErr").textContent = err.message; return; }
+  try { docs = await api(`${wsPath()}/documents`); }
+  catch (err) { if (ws === state.ws) { $("docErr").textContent = err.message; $("docRows").replaceChildren(); } return; }
+  if (ws !== state.ws) return;  // the user switched workspace while this was loading
+  state.docs = docs; renderMeta(); if (!$("chatEmpty").hidden) renderEmpty();
   $("docsEmpty").hidden = docs.length > 0;
   $("docRows").replaceChildren(...docs.map((d) => el("tr", {},
-    el("td", {}, d.filename, d.status === "failed" && d.error
-      ? el("div", {class: "err small"}, `failed at ${d.stage}: ${d.error}`) : null),
-    el("td", {}, statusBadge(d.status)),
-    el("td", {class: "num"}, d.chunk_count), el("td", {class: "num"}, d.page_count ?? "–"),
-    el("td", {class: "num"}, fmtSize(d.size_bytes)), el("td", {class: "small muted"}, fmtDate(d.created_at)),
-    el("td", {}, el("button", {class: "ghost danger", onclick: () => deleteDoc(d)}, "Delete")))));
+    el("td", {}, el("span", {class: "file"}, icon("page"), el("span", {}, d.filename,
+      d.status === "failed" && d.error ? el("span", {class: "fail"}, `Failed at ${d.stage}: ${d.error}`) : null))),
+    el("td", {}, statusCell(d.status)),
+    el("td", {class: "num"}, fmtInt(d.chunk_count)), el("td", {class: "num"}, d.page_count ?? "–"),
+    el("td", {class: "num"}, fmtSize(d.size_bytes)), el("td", {class: "muted nowrap"}, fmtDate(d.created_at)),
+    el("td", {class: "num"}, el("button", {class: "btn btn-icon btn-danger", "aria-label": `Delete ${d.filename}`,
+      title: "Delete", onclick: () => deleteDoc(d)}, icon("trash"))))));
 }
+// The API does not say a member's role, so the page learns it is read-only from the first refusal.
+function denied() { $("readOnly").hidden = false; $("dropzone").hidden = true; $("view-docs").classList.add("read-only"); }
 async function deleteDoc(d) {
-  if (!confirm(`Delete ${d.filename} and its ${d.chunk_count} chunks from this workspace?`)) return;
+  const ok = await confirmAction(`Delete ${d.filename}?`,
+    `Its ${fmtInt(d.chunk_count)} chunks leave this workspace's search. This cannot be undone.`);
+  if (!ok) return;
   $("docErr").textContent = "";
   try { await api(`${wsPath()}/documents/${d.id}`, {method: "DELETE"}); }
-  catch (err) { $("docErr").textContent = err.status === 403 ? "Only editors can delete documents." : err.message; }
+  catch (err) { if (err.status === 403) denied(); else $("docErr").textContent = err.message; }
   loadDocs();
 }
 async function uploadFiles(files) {
   $("docErr").textContent = "";
-  for (const f of files) {
-    $("docErr").replaceChildren(el("span", {class: "muted"}, `indexing ${f.name}…`));
+  const errors = [];
+  for (const [i, f] of files.entries()) {
+    $("docProgress").replaceChildren(el("span", {class: "thinking"}, dot("live"),
+      `Indexing ${f.name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ""}…`));
     const fd = new FormData(); fd.append("file", f);
-    try { await api(`${wsPath()}/documents`, {method: "POST", body: fd}); $("docErr").textContent = ""; }
-    catch (err) { $("docErr").textContent = `${f.name}: ${err.status === 403 ? "only editors can upload" : err.message}`; }
+    try { await api(`${wsPath()}/documents`, {method: "POST", body: fd}); }
+    catch (err) {
+      if (err.status === 403) { denied(); break; }
+      errors.push(`${f.name}: ${err.message}`);
+    }
     await loadDocs();
   }
+  $("docProgress").textContent = "";
+  $("docErr").textContent = errors.join(" · ");
 }
 const dz = $("dropzone");
 $("fileInput").addEventListener("change", (e) => { uploadFiles([...e.target.files]); e.target.value = ""; });
@@ -515,16 +849,24 @@ dz.addEventListener("drop", (e) => uploadFiles([...e.dataTransfer.files]));
 
 /* ---------- evaluations ---------- */
 const evPath = () => `${wsPath()}/evaluations`;
-const pct = (v) => v == null ? "–" : Number(v).toFixed(3);
+const fx = (v) => v == null ? "–" : Number(v).toFixed(3);
 const metricAt = (m, name, k) => m ? m[`${name}@${k}`] : null;
+const runLabel = (c = {}) => [c.mode === "sparse" ? "keyword" : c.mode, `k=${c.top_k ?? 5}`, c.rerank ? "rerank" : null, c.generate ? "answers" : null]
+  .filter(Boolean).join(" · ");
+const runName = (r) => (r.config && r.config.name) || runLabel(r.config || {});
+const runStatus = (s) => el("span", {class: "status"}, dot(s === "completed" ? "ok" : s === "failed" ? "bad" : "live"), s);
+const activate = (fn) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 
 async function loadDatasets() {
   let ds;
   try { ds = await api(`${evPath()}/datasets`); } catch (err) { $("dsErr").textContent = err.message; return; }
   $("dsEmpty").hidden = ds.length > 0;
-  $("dsRows").replaceChildren(...ds.map((d) => el("tr", {class: `click ${state.dataset?.id === d.id ? "sel" : ""}`,
-    onclick: () => { state.dataset = d; state.run = null; loadDatasets(); loadRuns(); }},
-    el("td", {}, d.name), el("td", {class: "num"}, d.item_count))));
+  if (!ds.length) $("dsNew").open = true;
+  $("dsRows").replaceChildren(...ds.map((d) => {
+    const pick = () => { state.dataset = d; state.run = null; loadDatasets(); loadRuns(); };
+    return el("tr", {class: `click ${state.dataset?.id === d.id ? "sel" : ""}`, tabindex: "0", onclick: pick, onkeydown: activate(pick)},
+      el("td", {}, d.name), el("td", {class: "num"}, fmtInt(d.item_count)));
+  }));
   $("runsBox").hidden = !state.dataset; $("runDetail").hidden = !state.run;
 }
 $("dsCreate").addEventListener("click", async () => {
@@ -532,22 +874,24 @@ $("dsCreate").addEventListener("click", async () => {
   let body;
   try { body = JSON.parse($("dsJson").value); } catch { $("dsErr").textContent = "That is not valid JSON."; return; }
   try { state.dataset = await api(`${evPath()}/datasets`, {method: "POST", json: body}); $("dsJson").value = "";
-        await loadDatasets(); loadRuns(); }
-  catch (err) { $("dsErr").textContent = err.message; }
+        $("dsNew").open = false; await loadDatasets(); loadRuns(); }
+  catch (err) { $("dsErr").textContent = err.status === 403 ? "Only editors can create datasets." : err.message; }
 });
 async function loadRuns() {
   if (!state.dataset) return;
   $("dsTitle").textContent = state.dataset.name;
   const runs = await api(`${evPath()}/datasets/${state.dataset.id}/runs`);
+  $("runsEmpty").hidden = runs.length > 0;
   $("runRows").replaceChildren(...runs.map((r) => {
     const k = r.config?.top_k ?? 5;
-    return el("tr", {class: `click ${state.run?.id === r.id ? "sel" : ""}`, onclick: () => openRun(r.id)},
-      el("td", {class: "small"}, fmtDate(r.created_at)),
-      el("td", {class: "small muted"}, `${r.config?.mode} · k=${k}${r.config?.rerank ? " · rerank" : ""}${r.config?.generate ? " · answers" : ""}`),
-      el("td", {}, el("span", {class: `badge ${r.status === "completed" ? "ok" : r.status === "failed" ? "bad" : "warn"}`}, r.status)),
-      el("td", {class: "num"}, pct(metricAt(r.metrics, "recall", k))),
-      el("td", {class: "num"}, pct(r.metrics?.mrr)),
-      el("td", {class: "num"}, pct(metricAt(r.metrics, "ndcg", k))));
+    const open = () => openRun(r.id);
+    return el("tr", {class: `click ${state.run?.id === r.id ? "sel" : ""}`, tabindex: "0", onclick: open, onkeydown: activate(open)},
+      el("td", {class: "muted nowrap"}, fmtDate(r.created_at)),
+      el("td", {class: "mono"}, runName(r)),
+      el("td", {}, runStatus(r.status)),
+      el("td", {class: "num"}, fx(metricAt(r.metrics, "recall", k))),
+      el("td", {class: "num"}, fx(r.metrics?.mrr)),
+      el("td", {class: "num"}, fx(metricAt(r.metrics, "ndcg", k))));
   }));
 }
 $("runForm").addEventListener("submit", async (e) => {
@@ -558,26 +902,34 @@ $("runForm").addEventListener("submit", async (e) => {
       mode: $("runMode").value, top_k, candidate_k: Math.max(top_k, 40),
       rerank: $("runRerank").checked, generate: $("runGenerate").checked}});
     await loadRuns(); openRun(run.id);
-  } catch (err) { $("runErr").textContent = err.message; }
+  } catch (err) { $("runErr").textContent = err.status === 403 ? "Only editors can start evaluation runs." : err.message; }
   finally { $("runBtn").disabled = false; }
 });
 async function openRun(id) {
   const run = await api(`${evPath()}/datasets/${state.dataset.id}/runs/${id}`);
   state.run = run; $("runDetail").hidden = false; loadRuns();
-  const m = run.metrics || {};
-  $("runMetrics").replaceChildren(...(run.error ? [el("div", {class: "err"}, run.error)] : []),
-    ...Object.entries(m).filter(([k, v]) => typeof v === "number" && !k.endsWith("_n"))
-      .map(([k, v]) => el("div", {class: "stat"}, el("div", {class: "v"}, k === "n" ? v : Number(v).toFixed(3)), el("div", {class: "l"}, k))));
   const k = run.config?.top_k ?? 5;
+  $("runDetailSub").textContent = `${runName(run)} · ${fmtDate(run.created_at)}`;
+  const m = run.metrics || {};
+  const key = new Set([`recall@${k}`, "mrr", `ndcg@${k}`]);
+  const rank = ([name]) => (key.has(name) ? 0 : 1);
+  $("runMetrics").replaceChildren(...(run.error ? [el("div", {class: "err", role: "alert"}, icon("warn"), run.error)] : []),
+    ...Object.entries(m).filter(([name, v]) => typeof v === "number" && !name.endsWith("_n")).sort((a, b) => rank(a) - rank(b))
+      .map(([name, v]) => el("div", {class: `card stat ${key.has(name) ? "key" : ""}`},
+        el("div", {class: "v"}, name === "n" ? fmtInt(v) : name.includes("latency") ? `${Math.round(v)} ms` : Number(v).toFixed(3)),
+        el("div", {class: "l"}, name.replace(/_ms$/, "").replaceAll("_", " ")))));
   $("resultRows").replaceChildren(...run.results.map((r) => {
     const rel = new Set(r.relevant_ids);
     return el("tr", {},
-      el("td", {}, r.question, r.answer ? el("div", {class: "muted small"}, `answer: ${r.answer}`) : null),
-      el("td", {class: "small muted"}, r.type || ""),
-      el("td", {class: "num"}, pct(r.scores?.[`recall@${k}`])),
-      el("td", {class: "ids"}, `relevant: ${r.relevant_ids.join(", ")}`, el("br"), "retrieved: ",
-        ...r.retrieved_ids.flatMap((id, i) => [i ? ", " : "", el("span", {class: rel.has(id) ? "hit" : ""}, id)])));
+      el("td", {}, r.question, r.answer ? el("span", {class: "sub"}, r.answer) : null),
+      el("td", {class: "muted mono"}, r.type || ""),
+      el("td", {class: "num"}, fx(r.scores?.[`recall@${k}`])),
+      // One square per retrieved passage, lit where it was a relevant one; ids on hover.
+      el("td", {}, el("div", {class: "ranks"}, ...r.retrieved_ids.map((rid, i) =>
+          el("span", {class: `rank ${rel.has(rid) ? "hit" : ""}`, title: `${rel.has(rid) ? "relevant" : "not relevant"} · ${rid}`}, String(i + 1)))),
+        el("div", {class: "ranks-sub"}, `${r.retrieved_ids.filter((x) => rel.has(x)).length} of ${rel.size} relevant found`)));
   }));
+  $("runDetail").scrollIntoView({block: "start", behavior: "smooth"});
 }
 
 boot();
