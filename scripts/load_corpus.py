@@ -45,13 +45,14 @@ def main() -> None:
     p.add_argument("--workspace", default="kubernetes")
     p.add_argument("--dataset")
     p.add_argument("--top-k", type=int, default=5)
+    p.add_argument("--timeout", type=float, default=900,
+                   help="seconds per request; the default leaves room for a free Gemini key's rate-limit waits")
     a = p.parse_args()
     email, password = os.environ.get("INDEX_EMAIL"), os.environ.get("INDEX_PASSWORD")
     if not email or not password:
         fail("set INDEX_EMAIL and INDEX_PASSWORD")
 
-    # Long timeout: on a free Gemini key one upload can wait out several rate-limit retries.
-    with httpx.Client(base_url=a.url.rstrip("/"), timeout=900) as c:
+    with httpx.Client(base_url=a.url.rstrip("/"), timeout=a.timeout) as c:
         h = sign_in(c, email, password)
         org = c.get("/api/v1/organizations", headers=h).json()["data"][0]["id"]
         wss = c.get(f"/api/v1/organizations/{org}/workspaces", headers=h).json()["data"]
@@ -66,7 +67,12 @@ def main() -> None:
         embed_failures_in_a_row = 0
         started = time.perf_counter()
         for f in files:
-            r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
+            try:
+                r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
+            except httpx.TransportError as e:  # a dropped connection or a timeout: count it, move on
+                failed += 1
+                print(f"  {f.name}: {type(e).__name__}; rerun to retry it")
+                continue
             if r.status_code == 401:  # a slow run outlives the 30-minute access token
                 h = sign_in(c, email, password)
                 r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})

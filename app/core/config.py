@@ -79,7 +79,8 @@ class Settings(BaseSettings):
     gemini_chat_model: str = "gemini-3.5-flash-lite"
     gemini_openai_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
-    # Cohere embeddings (free trial key from dashboard.cohere.com: 2,000 texts a minute).
+    # Cohere embeddings (free trial key from dashboard.cohere.com: 40 calls a minute of up to
+    # 96 texts each, and 1,000 calls a month).
     # Gemini's free tier embeds only 1,000 texts a day, too few to load a real corpus.
     cohere_api_key: str | None = None
     cohere_embed_model: str = "embed-v4.0"

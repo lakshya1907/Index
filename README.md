@@ -19,6 +19,10 @@ labelled questions, so changes to search are judged by numbers rather than by fe
 It runs entirely on free tiers: Cohere for embeddings, Gemini for answers, Postgres on
 Neon, Qdrant Cloud and Render. Or it runs fully offline, with no keys at all.
 
+**Live demo:** [index-9plj.onrender.com](https://index-9plj.onrender.com), with the
+Kubernetes docs loaded. The free instance sleeps when idle, so the first request can
+take about 30 seconds.
+
 ---
 
 ## Highlights
@@ -119,6 +123,12 @@ through the running platform (Postgres, Qdrant and the evaluation API) at top 5.
    cross-encoder are the next things to measure on this set.
 4. **Latency.** Keyword queries take about 35 ms. Dense queries take about 400 ms
    (p50), almost all of it the embedding API call.
+5. **The live deployment reproduces these numbers.** The same 40 questions, run on the
+   Render deployment (Neon, Qdrant Cloud, Cohere), give identical keyword, dense and
+   hybrid scores. Hybrid + rerank differs on one question, where two passages tie
+   exactly and the tie is broken by chunk id, which is random per deployment (MRR
+   0.520 live vs 0.507 locally). Live latency is higher on the free tier: keyword
+   48 ms and dense 584 ms at p50, with a p95 near 3 s.
 
 ### Small benchmark: fictional company handbook
 
@@ -236,7 +246,9 @@ Migrations run when the container starts.
 ### Getting the free keys
 
 - **Cohere** (embeddings): sign up at [dashboard.cohere.com](https://dashboard.cohere.com)
-  and copy the trial key. Trial keys embed 2,000 texts a minute.
+  and copy the trial key. Trial keys allow 40 calls a minute (up to 96 texts each) and 1,000 calls a month.
+  Uploads and questions each cost about one call, so a trial key covers a corpus of
+  this size plus a few hundred questions a month.
 - **Gemini** (answers): in [Google AI Studio](https://aistudio.google.com), choose
   *Get API key*. No card is needed. Free-tier inputs may be used by Google to improve
   its products, so upload only documents you are happy to share.
@@ -512,9 +524,10 @@ it was verified.
   its chunks new ids, so recreate the dataset after the corpus changes.
 - **Keyword search recomputes document frequencies on every query** (one index lookup
   per query word). Fine at thousands of chunks; caching them per workspace is planned.
-- **Free tiers have limits.** Cohere trial keys allow 2,000 embeddings a minute;
-  Gemini's free tier embeds only 1,000 texts a day (hence Cohere for embeddings), and
-  its free inputs may be used to improve Google's products.
+- **Free tiers have limits.** Cohere trial keys allow 40 calls a minute and 1,000 calls
+  a month, shared by uploads and questions, so a busy demo runs out until the month
+  resets. Gemini's free tier embeds only 1,000 texts a day (hence Cohere for
+  embeddings), and its free inputs may be used to improve Google's products.
 - **The free deployment** has 512 MB of memory, too little for the cross-encoder, and
   sleeps when idle, so the first request after a while takes about 30 seconds.
 - **Answer-quality metrics** have so far been measured only with the offline

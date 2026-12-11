@@ -2,8 +2,8 @@
 
 Passages are embedded as `search_document` and questions as `search_query`, the
 asymmetric setup Cohere's embed models are trained for. A free trial key allows
-2,000 texts a minute and 96 texts per call, so a corpus of a few thousand chunks
-loads in minutes. Vectors are normalised here because the docs don't promise it."""
+40 calls a minute of up to 96 texts each, and 1,000 calls a month, so a corpus of a
+few thousand chunks loads in minutes but questions draw on the same monthly budget. Vectors are normalised here because the docs don't promise it."""
 from __future__ import annotations
 
 import time

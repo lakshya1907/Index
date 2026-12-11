@@ -9,8 +9,11 @@ You create the accounts and paste in the secrets. Nothing secret goes in the rep
 ## 1. Cohere and Gemini
 
 **Cohere (embeddings).** At [dashboard.cohere.com](https://dashboard.cohere.com), sign
-up and copy the trial API key. Trial keys are free and embed 2,000 texts a minute, so
-the Kubernetes docs (about 3,100 chunks) load in minutes.
+up and copy the trial API key. Trial keys are free and allow 40 calls a minute (up to
+96 texts each) and 1,000 calls a month. Each uploaded page and each question costs
+about one call: loading and evaluating the Kubernetes docs uses about 300, which
+leaves a few hundred questions for the month. The limits show in the response
+headers `x-trial-endpoint-call-limit` and `x-endpoint-monthly-call-limit`.
 
 **Gemini (answers).**
 
