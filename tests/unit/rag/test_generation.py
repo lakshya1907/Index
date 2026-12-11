@@ -109,3 +109,10 @@ def test_extractive_stream_cites_what_it_quotes():
            RetrievedChunk("b", "Remote staff get a 500 euro stipend.", 0.5, {})]
     text = "".join(ExtractiveAnswerer().generate_stream("remote stipend amount", ctx))
     assert "500 euro stipend" in text and [c["chunk_id"] for c in cited_sources(text, ctx)] == ["b"]
+
+
+def test_one_bracket_can_cite_several_sources():
+    from app.rag.generation.generator import cited_sources
+    ctx = [RetrievedChunk(c, "text", 1.0, {}) for c in ("a", "b", "c")]
+    answer = "Restarted [1, 2]. Also [3][2], never [9] or [2,]."
+    assert [c["chunk_id"] for c in cited_sources(answer, ctx)] == ["a", "b", "c"]

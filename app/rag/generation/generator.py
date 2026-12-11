@@ -40,7 +40,8 @@ STREAM_SYSTEM_PROMPT = (
     "If the sources do not contain the answer, say so plainly and do not guess."
 )
 
-_MARKER_RE = re.compile(r"\[(\d{1,3})\]")
+# One bracket may name several sources: models write "[1, 2]" as well as "[1][2]".
+_MARKER_RE = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")
 
 
 def build_numbered_context(contexts: list[RetrievedChunk]) -> str:
@@ -56,8 +57,7 @@ def build_numbered_context(contexts: list[RetrievedChunk]) -> str:
 def cited_sources(answer: str, contexts: list[RetrievedChunk]) -> list[dict]:
     """Citations for every [n] marker in the answer that names a real source, in order."""
     seen, out = set(), []
-    for m in _MARKER_RE.finditer(answer):
-        n = int(m.group(1))
+    for n in (int(x) for m in _MARKER_RE.finditer(answer) for x in m.group(1).split(",")):
         if 1 <= n <= len(contexts) and n not in seen:
             seen.add(n)
             c = contexts[n - 1]
