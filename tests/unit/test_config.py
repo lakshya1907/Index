@@ -50,3 +50,23 @@ def test_blank_jwt_secret_means_unset():
     assert Settings(_env_file=None, jwt_secret="").jwt_secret == DEV_JWT_SECRET
     with pytest.raises(ValueError):   # and so a deployment with a blank secret still refuses to start
         Settings(_env_file=None, jwt_secret=" ", environment="production")
+
+
+def test_hosted_deployment_needs_a_real_secret_even_without_environment(monkeypatch):
+    # A Render service created by hand once ran with ENVIRONMENT unset, signing tokens
+    # with the public development key. The host's own variables now count as deployed.
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config import DEV_JWT_SECRET, HOSTING_MARKERS, Settings
+
+    for name in HOSTING_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    Settings(_env_file=None, jwt_secret=DEV_JWT_SECRET)  # a laptop: fine
+
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(ValidationError, match="on RENDER"):
+        Settings(_env_file=None, jwt_secret=DEV_JWT_SECRET)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, jwt_secret="short")
+    Settings(_env_file=None, jwt_secret="x" * 40)

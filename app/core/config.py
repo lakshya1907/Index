@@ -5,6 +5,7 @@ reaches out to a network at import time, so it is safe to import in tests.
 """
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -14,6 +15,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-in-prod"
+
+# Variables hosting platforms set on every service. If one is present the app is deployed,
+# whatever ENVIRONMENT says: forgetting to set ENVIRONMENT must not mean "development".
+HOSTING_MARKERS = ("RENDER", "FLY_APP_NAME", "DYNO", "K_SERVICE", "RAILWAY_ENVIRONMENT", "SPACE_ID")
+
+
+def hosted_on() -> str | None:
+    return next((name for name in HOSTING_MARKERS if os.environ.get(name)), None)
 
 
 class Settings(BaseSettings):
@@ -84,12 +93,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _require_real_secret_outside_dev(self):
-        # Refuse to start a non-development deployment that signs tokens with the
-        # public default key, or with one too short for HS256 (RFC 7518 §3.2).
-        if self.environment not in ("development", "test"):
+        # Refuse to start a deployment that signs tokens with the public default key, or
+        # with one too short for HS256 (RFC 7518 §3.2). A deployment is any ENVIRONMENT
+        # other than development/test, or any process a hosting platform started.
+        host = hosted_on()
+        if self.environment not in ("development", "test") or host:
             if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret.encode()) < 32:
-                raise ValueError("JWT_SECRET must be set to a random value of at least 32 bytes "
-                                 f"when ENVIRONMENT={self.environment!r}")
+                where = f"on {host}" if host else f"with ENVIRONMENT={self.environment!r}"
+                raise ValueError(f"JWT_SECRET must be set to a random value of at least 32 bytes {where}")
         return self
 
     @model_validator(mode="after")
