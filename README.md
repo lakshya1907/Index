@@ -39,11 +39,16 @@ take about 30 seconds.
   documentation (3,133 chunks), run through the live platform. Real embeddings take
   dense MRR from 0.333 to 0.512; hybrid search finds the answer in the top 5 for 72.5%
   of questions.
+- **Comparable with published results.** On the public BEIR datasets SciFact and
+  NFCorpus, Index's Postgres BM25 matches the BEIR paper's Anserini BM25 (nDCG@10 0.682
+  vs 0.665, 0.328 vs 0.325) and its bge-small vectors reproduce the model card exactly,
+  so the harness is trustworthy. With Cohere embeddings the live configuration reaches
+  0.751 and 0.395.
 - **Measurement that caught real bugs.** A keyword ranker with no IDF, a reranker that
   lowered recall, and a cross-encoder silently returning NaN were all found by the
   benchmarks, not by users.
 - **Production hygiene.** Alembic migrations round-tripped in CI against Postgres 16,
-  150 tests that run with no network, a non-root Docker image, structured JSON logs,
+  about 160 tests that run with no network, a non-root Docker image, structured JSON logs,
   request IDs and one response envelope for every endpoint.
 
 ---
@@ -69,6 +74,46 @@ take about 30 seconds.
 ---
 
 ## Results
+
+### Public benchmarks: BEIR
+
+Two standard [BEIR](https://github.com/beir-cellar/beir) datasets, loaded into the real
+stores (one workspace each in Postgres, vectors in Qdrant) and searched through the
+product's own retrievers. Test splits, graded nDCG@10 as `trec_eval` computes it.
+Published rows are other systems' reported results on the same splits.
+
+| Retrieval | SciFact nDCG@10 | SciFact Recall@100 | NFCorpus nDCG@10 | NFCorpus Recall@100 |
+|---|---:|---:|---:|---:|
+| Keyword: BM25 in Postgres | 0.682 | 0.920 | 0.328 | 0.248 |
+| Dense: bge-small-en-v1.5 (local, 384-d) | 0.713 | 0.942 | 0.343 | 0.311 |
+| Dense: Cohere embed-v4.0 (1024-d) | **0.766** | 0.960 | **0.404** | **0.371** |
+| Hybrid (RRF): BM25 + bge-small | 0.717 | 0.965 | 0.361 | 0.314 |
+| Hybrid (RRF): BM25 + Cohere | 0.752 | **0.970** | 0.394 | 0.362 |
+| Hybrid + cross-encoder (top 30): BM25 + Cohere | 0.702 | – | 0.370 | – |
+| **Live configuration**: Cohere hybrid, 10 candidates, lexical rerank | 0.751 | – | 0.395 | – |
+| *Published: BM25, Anserini (BEIR paper)* | *0.665* | *0.908* | *0.325* | *0.250* |
+| *Published: BM25 + MiniLM cross-encoder (BEIR paper)* | *0.688* | – | *0.350* | – |
+| *Published: bge-small-en-v1.5 (model card)* | *0.713* | *0.942* | *0.343* | *0.311* |
+
+SciFact: 5,183 abstracts, 300 claims to verify. NFCorpus: 3,633 medical articles, 323
+plain-language questions with graded judgements. Every configuration, with MRR@10,
+Recall@10 and latency: [benchmarks/beir/results.md](benchmarks/beir/results.md).
+
+**What the numbers show**
+
+1. **The harness agrees with the literature.** Keyword search in Postgres scores within
+   0.02 of Anserini BM25, and bge-small through Qdrant reproduces its published scores
+   to three decimals. Numbers from this harness can be compared with published ones.
+2. **The embedder matters most.** Cohere beats the 384-d local model by 0.05–0.06
+   nDCG@10 on both sets, more than any fusion or reranking change.
+3. **Fusion helps a weak embedder and slightly hurts a strong one.** RRF adds to
+   bge-small on both sets (0.343 → 0.361 on NFCorpus) and costs Cohere about 0.01, while
+   lifting Recall@100 on SciFact. The Kubernetes set showed the same pattern.
+4. **The off-the-shelf cross-encoder lowers quality here.** ms-marco-MiniLM-L-6-v2 lands
+   near its own published BEIR scores (0.70 vs 0.688, 0.37 vs 0.350) whatever it
+   reranks, so on top of a stronger first stage it pulls results down, and it adds
+   about 0.8 s per question on a laptop CPU. The live site's lexical rerank keeps hybrid
+   quality at 30–115 ms.
 
 ### Kubernetes documentation (real corpus)
 
@@ -119,8 +164,8 @@ through the running platform (Postgres, Qdrant and the evaluation API) at top 5.
 3. **Hybrid finds the most answers but ranks them below dense alone.** It has the best
    Recall@5 overall and on paraphrased questions, but RRF gives the weaker keyword
    ranking an equal vote and pushes the right passage out of first place (MRR 0.512 →
-   0.458). The lexical reranker recovers part of that. Weighted fusion and a
-   cross-encoder are the next things to measure on this set.
+   0.458). The lexical reranker recovers part of that. Weighted fusion is the next
+   thing to measure; the MiniLM cross-encoder lowered quality on BEIR (above).
 4. **Latency.** Keyword queries take about 35 ms. Dense queries take about 400 ms
    (p50), almost all of it the embedding API call.
 5. **The live deployment reproduces these numbers.** The same 40 questions, run on the
@@ -385,6 +430,26 @@ file name and an exact quote. The server resolves quotes to chunks when the data
 created and rejects any it cannot find, so a typo fails loudly instead of quietly
 scoring zero, and labels survive re-chunking.
 
+### Reproduce the BEIR results
+
+```bash
+pip install -r requirements/rerank.txt          # sentence-transformers, for bge-small and the cross-encoder
+mkdir -p corpus/beir && cd corpus/beir
+for d in scifact nfcorpus; do
+  curl -LO https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/$d.zip && unzip -q $d.zip
+done
+cd ../..
+docker compose up -d postgres qdrant && alembic upgrade head
+python scripts/beir_benchmark.py                # writes benchmarks/beir/results.{md,json}
+```
+
+It needs a local Postgres and Qdrant (it refuses remote ones unless `--allow-remote`)
+and creates an organization `beir-benchmark` with one workspace per dataset. Cohere
+embedding uses about 100 calls of a trial key's monthly 1,000, and is slow on a trial
+key (about an hour for both sets); vectors are cached in `corpus/beir/.vectors`, so
+later runs cost nothing. `--embedders bge-small` runs without any key. The datasets are not committed: SciFact is CC BY-NC 2.0 and NFCorpus is for
+research use.
+
 ### Reproduce the Kubernetes results
 
 ```bash
@@ -524,6 +589,10 @@ it was verified.
   its chunks new ids, so recreate the dataset after the corpus changes.
 - **Keyword search recomputes document frequencies on every query** (one index lookup
   per query word). Fine at thousands of chunks; caching them per workspace is planned.
+- **BEIR coverage is two small datasets.** SciFact and NFCorpus fit a Cohere trial
+  key; larger sets (FiQA, TREC-COVID) would need a paid key or the local model. The
+  BEIR latency column excludes embedding the question, which was done in batches to
+  save calls.
 - **Free tiers have limits.** Cohere trial keys allow 40 calls a minute and 1,000 calls
   a month, shared by uploads and questions, so a busy demo runs out until the month
   resets. Gemini's free tier embeds only 1,000 texts a day (hence Cohere for
@@ -539,8 +608,6 @@ it was verified.
 
 ## Roadmap
 
-- **Public benchmarks.** Run the retrieval modes on standard BEIR datasets for
-  comparable numbers.
 - **Reliable ingestion and database-level isolation.** A retry-safe background worker
   for uploads, and Postgres row-level security as a second line of tenant isolation.
 - **A fine-tuned retriever.** Train an embedding model on domain questions and measure

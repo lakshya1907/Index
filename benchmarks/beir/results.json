@@ -1,0 +1,203 @@
+{
+  "note": "searches run through Index's Postgres and Qdrant retrievers; latency is per question on a laptop with local Docker stores and excludes embedding the question. The cross-encoder is cross-encoder/ms-marco-MiniLM-L-6-v2 on CPU.",
+  "reference": {
+    "scifact": [
+      [
+        "BM25, Anserini (BEIR paper)",
+        {
+          "ndcg@10": 0.665,
+          "recall@100": 0.908
+        }
+      ],
+      [
+        "BM25 + MiniLM-L6 cross-encoder, top 100 (BEIR paper)",
+        {
+          "ndcg@10": 0.688
+        }
+      ],
+      [
+        "bge-small-en-v1.5 (MTEB, model card)",
+        {
+          "ndcg@10": 0.7128,
+          "mrr@10": 0.6822,
+          "recall@100": 0.9417
+        }
+      ]
+    ],
+    "nfcorpus": [
+      [
+        "BM25, Anserini (BEIR paper)",
+        {
+          "ndcg@10": 0.325,
+          "recall@100": 0.25
+        }
+      ],
+      [
+        "BM25 + MiniLM-L6 cross-encoder, top 100 (BEIR paper)",
+        {
+          "ndcg@10": 0.35
+        }
+      ],
+      [
+        "bge-small-en-v1.5 (MTEB, model card)",
+        {
+          "ndcg@10": 0.3431,
+          "mrr@10": 0.5268,
+          "recall@100": 0.3114
+        }
+      ]
+    ]
+  },
+  "results": {
+    "scifact": {
+      "passages": 5183,
+      "queries": 300,
+      "rows": [
+        {
+          "config": "Keyword: BM25 in Postgres",
+          "ndcg@10": 0.6825,
+          "mrr@10": 0.6455,
+          "recall@10": 0.8153,
+          "recall@100": 0.9199,
+          "latency_p50_ms": 102.1,
+          "latency_p95_ms": 177.1
+        },
+        {
+          "config": "Dense: Cohere embed-v4.0 (1024-d, API)",
+          "ndcg@10": 0.766,
+          "mrr@10": 0.7294,
+          "recall@10": 0.8903,
+          "recall@100": 0.96,
+          "latency_p50_ms": 8.2,
+          "latency_p95_ms": 10.0
+        },
+        {
+          "config": "Hybrid (RRF): BM25 + cohere",
+          "ndcg@10": 0.7523,
+          "mrr@10": 0.7237,
+          "recall@10": 0.8679,
+          "recall@100": 0.97,
+          "latency_p50_ms": 117.8,
+          "latency_p95_ms": 191.2
+        },
+        {
+          "config": "Hybrid + cross-encoder (top 30): BM25 + cohere",
+          "ndcg@10": 0.7019,
+          "mrr@10": 0.6652,
+          "recall@10": 0.8446,
+          "latency_p50_ms": 874.2,
+          "latency_p95_ms": 972.2
+        },
+        {
+          "config": "Live configuration: hybrid, 10 candidates, lexical rerank",
+          "ndcg@10": 0.7513,
+          "mrr@10": 0.7133,
+          "recall@10": 0.8913,
+          "latency_p50_ms": 114.7,
+          "latency_p95_ms": 190.5
+        },
+        {
+          "config": "Dense: bge-small-en-v1.5 (384-d, local)",
+          "ndcg@10": 0.7127,
+          "mrr@10": 0.6822,
+          "recall@10": 0.8362,
+          "recall@100": 0.9417,
+          "latency_p50_ms": 6.4,
+          "latency_p95_ms": 7.4
+        },
+        {
+          "config": "Hybrid (RRF): BM25 + bge-small",
+          "ndcg@10": 0.7173,
+          "mrr@10": 0.6832,
+          "recall@10": 0.8496,
+          "recall@100": 0.965,
+          "latency_p50_ms": 110.8,
+          "latency_p95_ms": 184.0
+        },
+        {
+          "config": "Hybrid + cross-encoder (top 30): BM25 + bge-small",
+          "ndcg@10": 0.6996,
+          "mrr@10": 0.6655,
+          "recall@10": 0.8346,
+          "latency_p50_ms": 856.8,
+          "latency_p95_ms": 954.1
+        }
+      ]
+    },
+    "nfcorpus": {
+      "passages": 3633,
+      "queries": 323,
+      "rows": [
+        {
+          "config": "Keyword: BM25 in Postgres",
+          "ndcg@10": 0.3279,
+          "mrr@10": 0.5261,
+          "recall@10": 0.1574,
+          "recall@100": 0.2478,
+          "latency_p50_ms": 20.5,
+          "latency_p95_ms": 75.0
+        },
+        {
+          "config": "Dense: Cohere embed-v4.0 (1024-d, API)",
+          "ndcg@10": 0.4035,
+          "mrr@10": 0.6126,
+          "recall@10": 0.2061,
+          "recall@100": 0.3709,
+          "latency_p50_ms": 8.2,
+          "latency_p95_ms": 9.7
+        },
+        {
+          "config": "Hybrid (RRF): BM25 + cohere",
+          "ndcg@10": 0.3938,
+          "mrr@10": 0.6121,
+          "recall@10": 0.1967,
+          "recall@100": 0.3617,
+          "latency_p50_ms": 36.8,
+          "latency_p95_ms": 90.2
+        },
+        {
+          "config": "Hybrid + cross-encoder (top 30): BM25 + cohere",
+          "ndcg@10": 0.3704,
+          "mrr@10": 0.5977,
+          "recall@10": 0.1796,
+          "latency_p50_ms": 808.3,
+          "latency_p95_ms": 878.2
+        },
+        {
+          "config": "Live configuration: hybrid, 10 candidates, lexical rerank",
+          "ndcg@10": 0.3948,
+          "mrr@10": 0.6198,
+          "recall@10": 0.1999,
+          "latency_p50_ms": 30.5,
+          "latency_p95_ms": 83.3
+        },
+        {
+          "config": "Dense: bge-small-en-v1.5 (384-d, local)",
+          "ndcg@10": 0.3434,
+          "mrr@10": 0.5284,
+          "recall@10": 0.162,
+          "recall@100": 0.311,
+          "latency_p50_ms": 6.4,
+          "latency_p95_ms": 7.0
+        },
+        {
+          "config": "Hybrid (RRF): BM25 + bge-small",
+          "ndcg@10": 0.3608,
+          "mrr@10": 0.5642,
+          "recall@10": 0.1697,
+          "recall@100": 0.3139,
+          "latency_p50_ms": 33.4,
+          "latency_p95_ms": 84.4
+        },
+        {
+          "config": "Hybrid + cross-encoder (top 30): BM25 + bge-small",
+          "ndcg@10": 0.36,
+          "mrr@10": 0.5806,
+          "recall@10": 0.1705,
+          "latency_p50_ms": 843.9,
+          "latency_p95_ms": 922.5
+        }
+      ]
+    }
+  }
+}

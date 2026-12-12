@@ -45,6 +45,10 @@ class CohereEmbedder:
         """Embed a search question (a different input type from the passages)."""
         return self._embed([text], "search_query")[0]
 
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        """Embed many questions, 96 per call: what a benchmark needs to fit the trial quota."""
+        return self._embed(texts, "search_query")
+
     def _embed(self, texts: Sequence[str], input_type: str) -> list[list[float]]:
         if not self._api_key:
             raise CohereEmbeddingError("COHERE_API_KEY is not set")
