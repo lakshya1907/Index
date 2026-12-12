@@ -1,58 +1,79 @@
 # Demo video script (about 3 minutes)
 
-For a screen recording of the deployed app with the Kubernetes corpus loaded.
-Record at 1080p with the browser zoomed to 125%, and keep the terminal font large.
-Each beat lists what's on screen and roughly what to say; use your own words.
+A screen recording of the live deployment, https://index-9plj.onrender.com, with
+the 185-page Kubernetes Concepts docs loaded. Record at 1080p with the browser at
+110–125% zoom. Each beat lists what is on screen and roughly what to say; use your
+own words.
+
+## Before recording
+
+- **Wake the site** a minute early: the free instance sleeps and the first request
+  takes about 30 seconds.
+- **Sign in as the owner** (`INDEX_OWNER_EMAIL` in `.env.deploy`), not the demo
+  viewer, so uploading and deleting work on camera. Sign in before you start
+  recording, then sign out, so the password is never typed on screen.
+- **Have the upload file ready:** `corpus/demo/team-runbook.md`, a short made-up
+  runbook. It is not in the repository.
+- **Mind the quota:** every question costs one call from the Cohere trial key's
+  1,000 a month. A full take uses about 5; a few rehearsals are fine.
 
 ## 0:00 – The problem (15 s)
-**Screen:** the sign-in page.
-**Say:** "Index is a multi-tenant RAG platform. Teams upload their documents and get
-answers that cite the exact passage, and every workspace's data stays separate.
-I'll show it on the 185-page Kubernetes Concepts documentation."
+**Screen:** the sign-in page, with its three steps beside the form.
+**Say:** "Index is a multi-tenant RAG platform. Teams upload their documents and
+get answers that cite the exact passage, and every workspace's data stays
+separate. I'll show it on the 185-page Kubernetes documentation."
 
-## 0:15 – Documents (25 s)
-**Screen:** sign in → *Documents* tab with 185 indexed pages. Drop in one new
-Markdown file and watch it go to *indexed*.
-**Say:** "An upload is extracted, chunked, embedded and written to Postgres and
-Qdrant in one step. If any part fails, its vectors are removed and the document
-is marked failed with the stage and the error, so the two stores never disagree."
-
-## 0:40 – Asking (45 s)
-**Screen:** *Chat* → ask "How do I limit how many replicas can be down during a node drain?"
-Let the answer stream. Click a `[1]` marker to open the cited passage.
-**Say:** "Retrieval is hybrid: BM25 keyword search in Postgres plus vector search in
+## 0:15 – Asking, with evidence (45 s)
+**Screen:** sign in → the *Ask* tab. Ask "What is a PodDisruptionBudget for?" Let the
+answer stream. Click a numbered citation in the
+answer: its passage opens in the *Evidence* panel on the right.
+**Say:** "Search is hybrid: BM25 keyword search in Postgres and vector search in
 Qdrant, fused with reciprocal rank fusion and reranked. The answer streams with
-numbered citations, and a citation the model makes up isn't shown as a source."
-**Then:** switch the mode to *keyword* and ask "What is the default NodePort range?"
-to show an exact-term question.
+numbered citations. The panel shows every passage it was given, and the cited ones
+are marked, so you can check each claim against its source. A citation the model
+makes up is never shown as a source."
+**Then:** switch the search mode to *Keyword* and ask "What is the default
+NodePort range?" to show an exact-term question.
 
-## 1:25 – Isolation (20 s)
-**Screen:** create a workspace "Empty" and ask the same question there → "Nothing in
-this workspace matches".
-**Say:** "Every search is filtered by workspace in both stores, and a search without
-a workspace filter is refused outright. Another organization gets a 404, not a 403,
-so it can't even learn a workspace exists."
+## 1:00 – Documents (30 s)
+**Screen:** *Documents* tab: 185 documents, about 3,100 passages. Drop
+`team-runbook.md` on the upload area and watch it reach *Indexed*. Back on *Ask*,
+ask "Can we deploy on Fridays?" and point at the runbook in the Evidence panel.
+**Say:** "An upload is extracted, chunked, embedded and written to Postgres and
+Qdrant in one step, and it is searchable straight away. If any stage fails, its
+vectors are removed and the document is marked failed with the stage and the
+error, so the two stores never disagree."
+**Then:** delete the runbook (the bin icon, then *Delete* in the dialog) so the
+demo corpus stays clean.
 
-## 1:45 – Measuring it (50 s)
-**Screen:** *Evaluations* → the 40-question Kubernetes dataset → runs table
-(keyword, dense, hybrid, hybrid + rerank) → open one run → per-question results
-with hits highlighted.
-**Say:** "Each question points at the passage that answers it, so retrieval is
-measured, not eyeballed. That's how I found a real bug: Postgres' built-in ranking
-has no IDF, so on this corpus keyword recall@5 was 0.30. Reimplementing it as BM25
-over the stored tsvectors took it to 0.60, and hybrid is now better than either
-retriever on its own."
+## 1:30 – Isolation (20 s)
+**Screen:** open the workspace menu at the top left and switch to *Default*,
+which is empty. Ask "What is a PodDisruptionBudget for?" again: nothing comes
+back, because nothing in this workspace matches.
+**Say:** "Every search is filtered by workspace in both stores, and a search
+without a workspace filter is refused outright. Another organisation gets a 404,
+not a 403, so it cannot even learn that a workspace exists."
+
+## 1:50 – Measuring it (45 s)
+**Screen:** switch back to *Kubernetes* → *Evaluations* → the 40-question dataset.
+The runs table shows keyword, dense, hybrid and hybrid + rerank with a bar per
+metric. Open *hybrid + rerank* and scroll the per-question results: each row shows
+the five retrieved passages, lit where they were the right one.
+**Say:** "Each question points at the passage that answers it, so search is
+measured, not eyeballed. That is how I found a real bug: Postgres' built-in
+ranking has no IDF, and on this corpus keyword recall@5 was 0.30. Reimplementing
+it as BM25 over the stored tsvectors took it to 0.60. Hybrid now has the best
+recall, 0.725, while dense alone has the best MRR, and the table makes trade-offs
+like that visible."
 
 ## 2:35 – How it's built (20 s)
-**Screen:** the README architecture diagram, then the green GitHub Actions run.
+**Screen:** the README's architecture diagram, then a green GitHub Actions run.
 **Say:** "FastAPI with async SQLAlchemy, Postgres for metadata and keyword search,
-Qdrant for vectors, JWT auth with refresh-token rotation and role-based access.
-CI runs the migrations both ways and about 130 tests against a real Postgres."
+Qdrant for vectors, JWT auth with refresh-token rotation and role-based access. CI
+runs the migrations both ways and about 150 tests against a real Postgres, and it
+all runs on free tiers."
 
 ## 2:55 – Close (5 s)
 **Say:** "The code, the benchmarks and how to run it are linked below."
 
-## Before recording
-- Wake the Render service a minute early (free services sleep).
-- Sign in as the owner, not the viewer, so uploads work on camera.
-- Use the numbers from your own latest evaluation run if they differ from the ones above.
+If your own evaluation numbers differ from the ones above, say yours.
