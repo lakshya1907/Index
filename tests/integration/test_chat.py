@@ -124,7 +124,7 @@ def _events(body: str) -> list[tuple[str, dict]]:
     return out
 
 
-def test_upload_then_ask_cites_only_this_workspace(client, tenant):
+def test_upload_then_ask_cites_only_this_workspace(client, tenant, drain):
     """Offline end to end: real upload path, in-memory Qdrant, dense retrieval, extractive answers."""
     store = QdrantChunkStore(QdrantClient(":memory:"), "e2e", 256)
     emb = HashingEmbedder(256)
@@ -134,14 +134,15 @@ def test_upload_then_ask_cites_only_this_workspace(client, tenant):
     try:
         up = client.post(f"{tenant['base']}/documents", headers=_h(tenant["tok"]), files={"file": (
             "handbook.md", b"# Remote\nRemote staff receive a home-office stipend of 500 euros.\n")})
-        assert up.status_code == 201, up.text
+        assert up.status_code == 202, up.text
         # Another tenant uploads a near-identical document with a different number.
         other = _register(client, "o@other.io", "Other")
         o_org, o_ws = _workspace(client, other["access_token"], "theirs")
         up2 = client.post(f"/api/v1/organizations/{o_org}/workspaces/{o_ws}/documents",
                           headers=_h(other["access_token"]), files={"file": (
                               "secret.md", b"# Remote\nRemote staff receive a home-office stipend of 9999 euros.\n")})
-        assert up2.status_code == 201
+        assert up2.status_code == 202
+        assert drain() == ["indexed", "indexed"]
 
         r = client.post(f"{tenant['base']}/chat", json={"question": "home-office stipend for remote staff",
                                                         "mode": "dense"}, headers=_h(tenant["tok"]))

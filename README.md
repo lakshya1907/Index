@@ -47,8 +47,12 @@ take about 30 seconds.
 - **Measurement that caught real bugs.** A keyword ranker with no IDF, a reranker that
   lowered recall, and a cross-encoder silently returning NaN were all found by the
   benchmarks, not by users.
+- **Crash-safe ingestion.** Uploads are indexed by a worker that claims jobs from
+  Postgres with leases and `SKIP LOCKED`, retries with backoff, and can be killed at any
+  step: crash tests kill it at each stage and check the stores still agree, and a real
+  `kill -9` mid-upload recovered on restart. A reconciler sweeps leftover vectors.
 - **Production hygiene.** Alembic migrations round-tripped in CI against Postgres 16,
-  about 160 tests that run with no network, a non-root Docker image, structured JSON logs,
+  about 180 tests that run with no network, a non-root Docker image, structured JSON logs,
   request IDs and one response envelope for every endpoint.
 
 ---
@@ -208,8 +212,9 @@ corpora.
 flowchart TB
     client["Web UI / API client"] -->|"HTTPS + JWT"| api["FastAPI platform<br/>auth · RBAC · workspace scoping"]
 
-    subgraph ingest["Upload"]
+    subgraph ingest["Ingestion worker"]
         direction TB
+        queue["Job queue in Postgres<br/>lease · retries · SKIP LOCKED"] --> extract
         extract["Extract text<br/>PDF pages · Markdown sections"] --> chunk["Chunk<br/>by section, about 1,000 chars"]
         chunk --> embedDocs["Embed passages<br/>Cohere · search_document"]
     end
@@ -224,7 +229,7 @@ flowchart TB
         rerank --> answer["Answer with [n] citations<br/>Gemini · citations validated"]
     end
 
-    api --> extract
+    api -->|"202, queued"| queue
     api --> embedQ
     api --> bm25
     chunk --> pg[("PostgreSQL<br/>users · orgs · documents<br/>chunks · eval runs")]
@@ -238,9 +243,21 @@ flowchart TB
   id is its chunk's id, so both retrievers return the same ids for fusion
   ([ADR-0001](docs/adr/0001-backend-foundation.md),
   [ADR-0003](docs/adr/0003-rag-engine.md)).
-- **Uploads never leave orphaned vectors.** Chunks are written, vectors upserted, then
-  the transaction commits. If any step fails, the document's vectors are deleted and
-  the document is marked failed with the stage and error, and it can be retried.
+- **Indexing happens in a worker, and any step can crash.** An upload stores the file
+  and queues a job, and answers `202` at once. The worker (inside the API process, or
+  `python -m app.worker` on its own) claims jobs with `FOR UPDATE SKIP LOCKED` and a
+  lease; a worker that dies loses its job to another when the lease runs out. Each
+  attempt can safely run twice: it clears what an earlier attempt left, chunk ids are
+  derived from the document and position so a re-run overwrites rather than
+  duplicates, and the final commit only lands while the worker still owns the job.
+  Chunk rows commit after their vectors, so a crash can leave vectors without rows but
+  never rows without vectors. Failures retry with backoff (10 s, 60 s), then the
+  document is marked failed with the stage and error, and the page offers Retry.
+- **A reconciler checks the two stores agree.** Every 10 minutes it fails jobs whose
+  worker died on the last attempt and deletes vectors with no live document. Drifted
+  documents are reported, and re-embedded only on request
+  (`python -m app.worker reconcile --repair`), since that costs API calls. It refuses
+  to delete most of a collection, which would mean it is pointed at the wrong one.
 - **Tenant isolation lives in request dependencies.** A caller who is not a member of
   an organisation gets `404`, so other tenants' existence is never revealed. Both
   retrievers refuse to search without a workspace filter
@@ -387,8 +404,9 @@ All paths below are under `/api/v1`.
 | `GET` | `/auth/me` | Signed in |
 | `GET` | `/organizations` | Signed in; only the caller's organisations |
 | `GET` / `POST` | `/organizations/{org}/workspaces` | Member / editor |
-| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/documents` | Member / editor. Upload is multipart PDF, TXT or Markdown |
-| `GET` / `DELETE` | `…/documents/{doc}` | Member / editor. Status, chunk count, and the failure stage and error if any |
+| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/documents` | Member / editor. Upload is multipart PDF, TXT or Markdown; answers `202` with the document `processing` |
+| `GET` / `DELETE` | `…/documents/{doc}` | Member / editor. Status, the job's progress (`job_status`, `stage`, `attempts`), and the last error. Deleting cancels a pending job |
+| `POST` | `…/documents/{doc}/retry` | Editor. Queues a failed document again from the stored file |
 | `POST` | `/organizations/{org}/workspaces/{ws}/chat` | Member. A grounded answer with citations, searching only this workspace |
 | `POST` | `…/chat/stream` | Member. SSE events: `sources`, then `token`…, then `done` with the parsed citations |
 | `GET` / `POST` | `…/evaluations/datasets` | Member / editor. Items name relevant passages by chunk id or by `{"filename", "quote"}` |
@@ -403,7 +421,8 @@ curl -s -X POST localhost:8001/api/v1/auth/register -H 'Content-Type: applicatio
 
 # upload a document and ask about it
 WS=localhost:8001/api/v1/organizations/$ORG/workspaces/$WORKSPACE
-curl -s -X POST $WS/documents -H "Authorization: Bearer $TOKEN" -F file=@handbook.pdf
+curl -s -X POST $WS/documents -H "Authorization: Bearer $TOKEN" -F file=@handbook.pdf   # 202, queued
+curl -s $WS/documents -H "Authorization: Bearer $TOKEN"                                   # until "indexed"
 curl -s -X POST $WS/chat -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"question":"How fast must a SEV1 be escalated?","top_k":5}'
 ```
@@ -506,13 +525,14 @@ a demo.
 app/
 ├── api/v1/          routes, auth and role dependencies, provider wiring
 ├── core/            settings, password hashing and JWTs, JSON logging, errors, response envelope
-├── db/  models/     async SQLAlchemy session and the 12-table data model
+├── db/  models/     async SQLAlchemy session and the 13-table data model
 ├── migrations/      Alembic (verified on PostgreSQL 16, round-tripped in CI)
 ├── ingestion/       text extraction (PDF pages, Markdown sections) and upload chunking
 ├── rag/             chunking, embedding, retrieval (BM25, RRF, hybrid), reranking, generation, pipeline
 ├── evaluation/      metrics, runner, offline baselines, benchmark CLI
 ├── integrations/    Cohere, Gemini, OpenAI, Qdrant and cross-encoder adapters; shared retry logic
 ├── services/        auth, documents, evaluations
+├── worker/          ingestion worker: job claiming, indexing, reconciliation (python -m app.worker)
 ├── repositories/
 └── web/             the web UI (one static page, served at /)
 benchmarks/
@@ -537,14 +557,19 @@ pip install -r requirements/dev.txt
 python -m pytest -q
 ```
 
-The 150 tests need no network and no API keys. The API runs against in-memory SQLite,
+The tests need no network and no API keys. The API runs against in-memory SQLite,
 the vector-store adapters against qdrant-client's in-memory engine, and the model
 providers against faked HTTP responses. The suite also enforces a benchmark floor:
 hybrid must reach Recall@5 ≥ 0.90 on the handbook, and reranking must never score below
 plain hybrid.
 
-Keyword search runs inside Postgres, so its tests need a real database and are skipped
-without one:
+Crash tests (`tests/integration/test_worker.py`) stop the worker at each stage of a job
+the way a killed process would (no cleanup, lease still held), then check that another
+worker or the reconciler brings the stores back into agreement, with no duplicate or
+leftover vectors.
+
+Keyword search and concurrent job claiming need real Postgres (row locks, tsvectors),
+so those tests are skipped without one:
 
 ```bash
 docker compose exec postgres createdb -U index index_test
@@ -580,9 +605,15 @@ it was verified.
 
 ## Known limitations
 
-- **Ingestion runs inside the upload request.** Large PDFs hold the request open. A
-  retry-safe background worker is planned. If Qdrant fails while cleaning up after a
-  failed upload, the job records it, but nothing sweeps those vectors yet.
+- **The worker shares the web process on the free deployment.** Indexing a large file
+  competes with answering questions, and a redeploy interrupts the job (another attempt
+  picks it up after the 15-minute lease). `python -m app.worker` runs it separately.
+- **Uploaded files wait in Postgres** (up to 25 MB each) until indexed, and are kept
+  after a failure so it can be retried. Fine on Neon's free 0.5 GB for a demo; object
+  storage would hold them in production.
+- **A job's lease is renewed between stages, not during one.** A single stage running
+  longer than the lease (15 minutes) would let another worker start the same job.
+  Harmless, since attempts are idempotent, but it wastes embedding calls.
 - **Evaluation runs also execute inside the request.** Fine for datasets of this size;
   larger ones belong on a job queue.
 - **Datasets resolve their quotes once, at creation.** Re-uploading a document gives
@@ -608,8 +639,8 @@ it was verified.
 
 ## Roadmap
 
-- **Reliable ingestion and database-level isolation.** A retry-safe background worker
-  for uploads, and Postgres row-level security as a second line of tenant isolation.
+- **Database-level isolation.** Postgres row-level security as a second line of tenant
+  isolation, under the checks in the API.
 - **A fine-tuned retriever.** Train an embedding model on domain questions and measure
   it against the current one.
 - **Performance.** Cache document frequencies, profile the query path, and tune fusion

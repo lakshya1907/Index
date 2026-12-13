@@ -92,6 +92,16 @@ class Settings(BaseSettings):
     default_top_k: int = 5
     # none | lexical | cross-encoder (cross-encoder needs requirements/rerank.txt)
     reranker: Literal["none", "lexical", "cross-encoder"] = "lexical"
+
+    # Ingestion worker (app/worker). It runs inside the API process unless disabled;
+    # `python -m app.worker` runs the same loop on its own.
+    worker_enabled: bool = True
+    worker_poll_seconds: float = 2.0
+    # A job not finished within its lease is assumed abandoned and claimed again.
+    worker_lease_seconds: int = 900
+    ingestion_max_attempts: int = 3
+    # How often the worker checks Postgres and Qdrant agree (orphaned or missing vectors).
+    reconcile_interval_seconds: int = 600
     rerank_candidate_k: int = 10
     cors_origins: list[str] = ["*"]
 

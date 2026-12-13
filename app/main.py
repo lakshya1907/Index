@@ -33,7 +33,21 @@ def create_app() -> FastAPI:
 
             from app.api.v1.providers import get_pipeline
             await run_in_threadpool(get_pipeline().reranker.warmup)
+        worker_task, stop = None, None
+        if settings.worker_enabled:
+            import asyncio
+
+            from app.worker.runner import from_settings
+            stop = asyncio.Event()
+            worker_task = asyncio.create_task(from_settings().run(stop))
         yield
+        if worker_task is not None:
+            stop.set()
+            try:
+                await asyncio.wait_for(worker_task, timeout=30)
+            except asyncio.TimeoutError:
+                # Mid-job: its lease expires and another worker picks the job up.
+                worker_task.cancel()
 
     app = FastAPI(title="Index — Knowledge Intelligence Platform", version="2.0.0", lifespan=lifespan)
     app.add_middleware(

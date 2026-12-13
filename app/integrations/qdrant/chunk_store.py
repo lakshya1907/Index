@@ -78,6 +78,23 @@ class QdrantChunkStore:
             must=[FieldCondition(key="document_id", match=MatchValue(value=str(document_id)))])
         return self.client.count(self.collection, count_filter=flt, exact=True).count
 
+    def document_counts(self) -> dict[str, int]:
+        """Points per document_id across the whole collection (payload only, no vectors).
+        For the reconciler; one scroll page per 1,000 points."""
+        if not self.client.collection_exists(self.collection):
+            return {}
+        counts: dict[str, int] = {}
+        offset = None
+        while True:
+            points, offset = self.client.scroll(self.collection, limit=1000, offset=offset,
+                                                with_payload=["document_id"], with_vectors=False)
+            for p in points:
+                doc = (p.payload or {}).get("document_id")
+                if doc:
+                    counts[doc] = counts.get(doc, 0) + 1
+            if offset is None:
+                return counts
+
     def search(self, vector: list[float], top_k: int, filters: dict) -> list[RetrievedChunk]:
         if not filters or "workspace_id" not in filters:
             raise ValueError("chunk search must be scoped to a workspace_id")

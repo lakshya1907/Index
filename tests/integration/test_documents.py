@@ -1,17 +1,18 @@
-"""Document upload: the happy path, and that every failure leaves no orphaned vectors."""
+"""Document upload through the queue: the happy path, retries, and that every failure
+leaves no orphaned vectors. Worker crashes are in test_worker.py."""
 import asyncio
+import datetime
 import uuid
 
 import pytest
 from qdrant_client import QdrantClient
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.providers import get_chunk_store, get_embedder
 from app.core.config import get_settings
 from app.integrations.qdrant.chunk_store import QdrantChunkStore
 from app.main import app
-from app.models import Chunk, Document, IngestionJob
+from app.models import Chunk, Document, DocumentBlob, IngestionJob
 from app.models.enums import Role
 from app.rag.embedding import HashingEmbedder
 
@@ -88,15 +89,37 @@ def _db_counts(Session, doc_id):
     return asyncio.run(_run())
 
 
-def test_upload_markdown_indexes_chunks_in_both_stores(client, tenant, store, Session):
+def _later(hours=1):
+    return datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=hours)
+
+
+def _get(client, t, doc_id):
+    return client.get(f"{t['base']}/{doc_id}", headers=_h(t["tok"])).json()["data"]
+
+
+def _blob_exists(Session, doc_id):
+    async def _run():
+        async with Session() as s:
+            return await s.get(DocumentBlob, uuid.UUID(doc_id)) is not None
+    return asyncio.run(_run())
+
+
+def test_upload_is_queued_then_indexed_in_both_stores(client, tenant, store, Session, drain):
     r = _upload(client, tenant)
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     doc = r.json()["data"]
+    assert doc["status"] == "processing" and doc["job_status"] == "queued" and doc["chunk_count"] == 0
+    assert store.count() == 0 and _blob_exists(Session, doc["id"])
+
+    assert drain() == ["indexed"]
+    doc = _get(client, tenant, doc["id"])
     assert doc["status"] == "indexed" and doc["chunk_count"] == 2 and doc["stage"] == "done"
+    assert doc["job_status"] == "succeeded" and doc["attempts"] == 1
 
     n_rows, job = _db_counts(Session, doc["id"])
     assert n_rows == 2 and job.status.value == "succeeded"
     assert store.count(uuid.UUID(doc["id"])) == 2
+    assert not _blob_exists(Session, doc["id"])          # the file is not kept once indexed
 
     hits = store.search(HashingEmbedder(256).embed(["home office stipend"])[0], 2,
                         {"workspace_id": tenant["ws"]})
@@ -107,11 +130,12 @@ def test_upload_markdown_indexes_chunks_in_both_stores(client, tenant, store, Se
     assert [d["filename"] for d in listed] == ["handbook.md"]
 
 
-def test_upload_pdf_keeps_page_numbers(client, tenant, store):
+def test_upload_pdf_keeps_page_numbers(client, tenant, store, drain):
     r = _upload(client, tenant, "policy.pdf", minimal_pdf(["Expenses are reimbursed monthly.",
                                                            "Laptops are replaced every three years."]))
-    assert r.status_code == 201, r.text
-    doc = r.json()["data"]
+    assert r.status_code == 202, r.text
+    assert drain() == ["indexed"]
+    doc = _get(client, tenant, r.json()["data"]["id"])
     assert doc["page_count"] == 2 and doc["chunk_count"] == 2
     hits = store.search(HashingEmbedder(256).embed(["laptops replaced"])[0], 1, {"workspace_id": tenant["ws"]})
     assert hits[0].metadata["page_number"] == 2
@@ -138,14 +162,14 @@ def test_rejected_before_anything_is_stored(client, tenant, Session, name, data,
     assert asyncio.run(_n()) == 0
 
 
-def test_unreadable_pdf_is_marked_failed_at_extract(client, tenant, store, Session):
-    r = _upload(client, tenant, "broken.pdf", b"%PDF-1.4 this is not really a pdf")
-    assert r.status_code == 422
-    doc_id = r.json()["error"]["details"]["document_id"]
+def test_unreadable_pdf_fails_at_extract_without_retrying(client, tenant, store, Session, drain):
+    doc_id = _upload(client, tenant, "broken.pdf", b"%PDF-1.4 this is not really a pdf").json()["data"]["id"]
+    assert drain() == ["failed"]
     _, job = _db_counts(Session, doc_id)
-    assert job.status.value == "failed" and job.stage == "extract" and job.error
+    assert job.status.value == "failed" and job.stage == "extract" and job.error and job.attempts == 1
     listed = client.get(tenant["base"], headers=_h(tenant["tok"])).json()["data"]
     assert listed[0]["status"] == "failed" and listed[0]["error"]
+    assert drain(now=_later()) == []                      # not retried: the file will not change
 
 
 class _BrokenEmbedder(HashingEmbedder):
@@ -153,21 +177,37 @@ class _BrokenEmbedder(HashingEmbedder):
         raise RuntimeError("embedding provider down")
 
 
-def test_embedding_failure_marks_failed_and_retry_succeeds(client, tenant, store, Session):
-    app.dependency_overrides[get_embedder] = lambda: _BrokenEmbedder(384)
-    r = _upload(client, tenant)
-    assert r.status_code == 502
-    detail = r.json()["error"]["details"]
-    assert detail["stage"] == "embed"
-    n_rows, job = _db_counts(Session, detail["document_id"])
-    assert n_rows == 0 and job.status.value == "failed" and "embedding provider down" in job.error
-    assert store.count() == 0
+def test_embedding_failure_is_retried_with_backoff(client, tenant, store, Session, drain):
+    app.dependency_overrides[get_embedder] = lambda: _BrokenEmbedder(256)
+    doc_id = _upload(client, tenant).json()["data"]["id"]
+    assert drain() == ["retry"]
+    n_rows, job = _db_counts(Session, doc_id)
+    assert n_rows == 0 and job.status.value == "queued" and job.stage == "embed"
+    assert "embedding provider down" in job.error and store.count() == 0
+    assert drain() == []                                  # backing off: not due yet
 
-    # The same file can be uploaded again once the provider is back.
     app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(256)
-    r = _upload(client, tenant)
-    assert r.status_code == 201 and r.json()["data"]["status"] == "indexed"
-    assert len(client.get(tenant["base"], headers=_h(tenant["tok"])).json()["data"]) == 1
+    assert drain(now=_later()) == ["indexed"]
+    doc = _get(client, tenant, doc_id)
+    assert doc["status"] == "indexed" and doc["attempts"] == 2 and doc["error"] is None
+
+
+def test_gives_up_after_max_attempts_and_can_be_retried(client, tenant, store, Session, drain):
+    app.dependency_overrides[get_embedder] = lambda: _BrokenEmbedder(256)
+    doc_id = _upload(client, tenant).json()["data"]["id"]
+    outcomes = drain() + drain(now=_later(1)) + drain(now=_later(2))
+    assert outcomes == ["retry", "retry", "failed"]
+    doc = _get(client, tenant, doc_id)
+    assert doc["status"] == "failed" and doc["attempts"] == 3 and "embedding provider down" in doc["error"]
+    assert _blob_exists(Session, doc_id)                  # kept, so it can be retried
+
+    app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(256)
+    r = client.post(f"{tenant['base']}/{doc_id}/retry", headers=_h(tenant["tok"]))
+    assert r.status_code == 202 and r.json()["data"]["job_status"] == "queued"
+    assert drain() == ["indexed"]
+    assert _get(client, tenant, doc_id)["status"] == "indexed"
+    r = client.post(f"{tenant['base']}/{doc_id}/retry", headers=_h(tenant["tok"]))
+    assert r.status_code == 409                           # only failed documents
 
 
 class _HalfWrittenStore(QdrantChunkStore):
@@ -178,33 +218,12 @@ class _HalfWrittenStore(QdrantChunkStore):
         raise ConnectionError("qdrant went away mid-upsert")
 
 
-def test_partial_vector_write_is_cleaned_up(client, tenant, store, Session):
-    broken = _HalfWrittenStore(store.client, store.collection, store.dim)
-    app.dependency_overrides[get_chunk_store] = lambda: broken
-    r = _upload(client, tenant)
-    assert r.status_code == 502 and r.json()["error"]["details"]["stage"] == "index"
-    n_rows, job = _db_counts(Session, r.json()["error"]["details"]["document_id"])
-    assert n_rows == 0 and job.status.value == "failed"
-    assert store.count() == 0
-
-
-def test_commit_failure_after_indexing_removes_vectors(client, tenant, store, Session, monkeypatch):
-    calls = {"n": 0}
-    real_commit = AsyncSession.commit
-
-    async def flaky_commit(self):
-        calls["n"] += 1
-        if calls["n"] == 2:   # 1: document created; 2: chunks + INDEXED; 3: marking it failed
-            raise ConnectionError("database connection lost at commit")
-        return await real_commit(self)
-
-    # Registration and workspace creation also commit; start counting at the upload.
-    monkeypatch.setattr(AsyncSession, "commit", flaky_commit)
-    r = _upload(client, tenant)
-    assert r.status_code == 502 and r.json()["error"]["details"]["stage"] == "commit"
-    n_rows, job = _db_counts(Session, r.json()["error"]["details"]["document_id"])
-    assert n_rows == 0 and job.status.value == "failed"
-    assert store.count() == 0
+def test_partial_vector_write_is_cleaned_up(client, tenant, store, Session, drain):
+    app.dependency_overrides[get_chunk_store] = lambda: _HalfWrittenStore(store.client, store.collection, store.dim)
+    doc_id = _upload(client, tenant).json()["data"]["id"]
+    assert drain() == ["retry"]
+    n_rows, job = _db_counts(Session, doc_id)
+    assert n_rows == 0 and job.stage == "index" and store.count() == 0
 
 
 class _NoDeleteStore(_HalfWrittenStore):
@@ -212,16 +231,17 @@ class _NoDeleteStore(_HalfWrittenStore):
         raise ConnectionError("qdrant still down")
 
 
-def test_failed_cleanup_is_recorded(client, tenant, store, Session):
+def test_failed_cleanup_is_recorded(client, tenant, store, Session, drain):
     app.dependency_overrides[get_chunk_store] = lambda: _NoDeleteStore(store.client, store.collection, store.dim)
-    r = _upload(client, tenant)
-    assert r.status_code == 502
-    _, job = _db_counts(Session, r.json()["error"]["details"]["document_id"])
-    assert "vector cleanup failed" in job.error
+    doc_id = _upload(client, tenant).json()["data"]["id"]
+    assert drain() == ["retry"]
+    _, job = _db_counts(Session, doc_id)
+    assert job.stage == "cleanup" and "qdrant still down" in job.error
 
 
-def test_delete_removes_rows_and_vectors(client, tenant, store, Session):
+def test_delete_removes_rows_and_vectors(client, tenant, store, Session, drain):
     doc = _upload(client, tenant).json()["data"]
+    drain()
     r = client.delete(f"{tenant['base']}/{doc['id']}", headers=_h(tenant["tok"]))
     assert r.status_code == 204
     assert store.count() == 0
@@ -229,8 +249,15 @@ def test_delete_removes_rows_and_vectors(client, tenant, store, Session):
     assert client.get(f"{tenant['base']}/{doc['id']}", headers=_h(tenant["tok"])).status_code == 404
 
 
-def test_delete_keeps_rows_when_vectors_cannot_be_deleted(client, tenant, store, Session):
+def test_deleting_a_queued_document_cancels_its_job(client, tenant, store, Session, drain):
     doc = _upload(client, tenant).json()["data"]
+    assert client.delete(f"{tenant['base']}/{doc['id']}", headers=_h(tenant["tok"])).status_code == 204
+    assert drain() == [] and store.count() == 0 and not _blob_exists(Session, doc["id"])
+
+
+def test_delete_keeps_rows_when_vectors_cannot_be_deleted(client, tenant, store, Session, drain):
+    doc = _upload(client, tenant).json()["data"]
+    drain()
     app.dependency_overrides[get_chunk_store] = lambda: _NoDeleteStore(store.client, store.collection, store.dim)
     r = client.delete(f"{tenant['base']}/{doc['id']}", headers=_h(tenant["tok"]))
     assert r.status_code == 502

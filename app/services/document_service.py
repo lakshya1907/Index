@@ -1,30 +1,27 @@
-"""Document ingestion for a workspace: extract, chunk, embed, store, index.
+"""Documents in a workspace: queue an upload for indexing, retry, list, delete.
 
-Consistency rule: a vector exists in Qdrant only if its chunk row is committed
-in Postgres. Chunks are flushed (not committed), vectors upserted, and only
-then is the transaction committed. If any step fails, the transaction rolls
-back and the document's vectors are deleted by document_id; the document and
-its job are then marked FAILED with the stage and error. If that cleanup call
-itself fails, the job error says so; the M8 reconciliation job sweeps these.
-
-Ingestion runs inside the request for now (blocking work in a threadpool).
-M8 moves it to a retry-safe worker."""
+An upload is validated, stored (its bytes in document_blobs) and queued as an
+ingestion job in one transaction; the worker in app/worker does the indexing
+and owns the consistency rules between Postgres and Qdrant. The response comes
+back at once with the document PROCESSING."""
 from __future__ import annotations
 
 import hashlib
 import logging
 import uuid
 
-from sqlalchemy import delete, desc, select, update
+from sqlalchemy import delete, desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.core.config import get_settings
 from app.core.exceptions import AppError, ConflictError, NotFoundError, ValidationError
-from app.ingestion.extract import SUPPORTED, ExtractionError, chunk_pages, extract, file_type
-from app.integrations.qdrant.chunk_store import ChunkPoint, QdrantChunkStore
-from app.models import Chunk, Document, IngestionJob
+from app.ingestion.extract import SUPPORTED, ExtractionError, file_type
+from app.integrations.qdrant.chunk_store import QdrantChunkStore
+from app.models import Chunk, Document, DocumentBlob, IngestionJob
 from app.models.enums import DocumentStatus, JobStatus
+from app.worker.ingest import utcnow
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +30,12 @@ class IngestionFailed(AppError):
     status_code, code, message = 502, "ingestion_failed", "The document could not be indexed."
 
 
-async def upload(db: AsyncSession, store: QdrantChunkStore, embedder, *, workspace_id: uuid.UUID,
+def _new_job(document_id: uuid.UUID) -> IngestionJob:
+    return IngestionJob(document_id=document_id, status=JobStatus.QUEUED, stage="queued", attempts=0,
+                        max_attempts=get_settings().ingestion_max_attempts, run_after=utcnow())
+
+
+async def upload(db: AsyncSession, store: QdrantChunkStore, *, workspace_id: uuid.UUID,
                  user_id: uuid.UUID, filename: str, data: bytes) -> Document:
     try:
         ext = file_type(filename)
@@ -49,76 +51,43 @@ async def upload(db: AsyncSession, store: QdrantChunkStore, embedder, *, workspa
         if existing.status != DocumentStatus.FAILED:
             raise ConflictError("This file is already in the workspace.",
                                 details={"document_id": str(existing.id)})
-        await _remove(db, store, existing)   # a failed upload may be retried
+        await _remove(db, store, existing)   # a failed upload may be uploaded again
 
     doc = Document(workspace_id=workspace_id, filename=filename[:512], content_hash=digest,
                    mime_type=SUPPORTED[ext], size_bytes=len(data), chunk_count=0,
                    status=DocumentStatus.PROCESSING, created_by=user_id)
     db.add(doc)
     await db.flush()
-    job = IngestionJob(document_id=doc.id, status=JobStatus.RUNNING, stage="extract", attempts=1)
-    db.add(job)
+    db.add(DocumentBlob(document_id=doc.id, data=data))
+    db.add(_new_job(doc.id))
     try:
         await db.commit()
     except IntegrityError as exc:   # the same file uploaded concurrently
         await db.rollback()
         raise ConflictError("This file is already in the workspace.") from exc
-    doc_id, job_id = doc.id, job.id
-
-    stage = "extract"
-    try:
-        pages = await run_in_threadpool(extract, filename, data)
-        specs = chunk_pages(filename, pages)
-        if not specs:
-            raise ExtractionError("No extractable text.")
-        stage = "embed"
-        vectors = await run_in_threadpool(embedder.embed, [s.text for s in specs])
-        if len(vectors) != len(specs) or any(len(v) != store.dim for v in vectors):
-            raise RuntimeError("embedder returned the wrong number or size of vectors")
-        stage = "store"
-        rows = [Chunk(id=uuid.uuid4(), document_id=doc_id, workspace_id=workspace_id,
-                      chunk_index=s.chunk_index, page_number=s.page_number,
-                      section_title=(s.section_title or None) and s.section_title[:512],
-                      char_start=s.char_start, char_end=s.char_end, text=s.text) for s in specs]
-        db.add_all(rows)
-        await db.flush()
-        stage = "index"
-        points = [ChunkPoint(id=r.id, vector=v, workspace_id=workspace_id, document_id=doc_id,
-                             chunk_index=r.chunk_index, text=r.text, page_number=r.page_number,
-                             section_title=r.section_title, filename=doc.filename)
-                  for r, v in zip(rows, vectors)]
-        await run_in_threadpool(store.upsert, points)
-        stage = "commit"
-        doc.status, doc.chunk_count = DocumentStatus.INDEXED, len(rows)
-        doc.page_count = len(pages) if ext == ".pdf" else None
-        job.status, job.stage = JobStatus.SUCCEEDED, "done"
-        await db.commit()
-    except Exception as exc:
-        await _fail(db, store, doc_id, job_id, stage, exc)
-        if isinstance(exc, ExtractionError):
-            raise ValidationError(str(exc), details={"document_id": str(doc_id)}) from exc
-        raise IngestionFailed(details={"document_id": str(doc_id), "stage": stage}) from exc
     return doc
 
 
-async def _fail(db: AsyncSession, store: QdrantChunkStore, doc_id, job_id, stage: str, exc: Exception):
-    await db.rollback()
-    error = f"{type(exc).__name__}: {exc}"[:1000]
-    try:
-        await run_in_threadpool(store.delete_document, doc_id)
-    except Exception:
-        log.exception("vector cleanup failed for document %s", doc_id)
-        error += " | vector cleanup failed; left for reconciliation"
-    log.warning("ingestion of document %s failed at %s: %s", doc_id, stage, error)
-    await db.execute(update(Document).where(Document.id == doc_id).values(status=DocumentStatus.FAILED))
-    await db.execute(update(IngestionJob).where(IngestionJob.id == job_id).values(
-        status=JobStatus.FAILED, stage=stage, error=error))
+async def retry(db: AsyncSession, workspace_id: uuid.UUID, document_id: uuid.UUID) -> Document:
+    """Queue a failed document again, from the file kept when it failed."""
+    doc = await get_document(db, workspace_id, document_id)
+    if doc.status != DocumentStatus.FAILED:
+        raise ConflictError("Only a failed document can be retried.")
+    if await db.get(DocumentBlob, doc.id) is None:
+        raise ConflictError("The original file is no longer stored; upload it again.")
+    doc.status = DocumentStatus.PROCESSING
+    # One job per document: reset it rather than add a second.
+    await db.execute(delete(IngestionJob).where(IngestionJob.document_id == doc.id))
+    db.add(_new_job(doc.id))
     await db.commit()
+    return doc
 
 
 async def _remove(db: AsyncSession, store: QdrantChunkStore, doc: Document) -> None:
     """Vectors first: if Qdrant is down the rows stay, so nothing is orphaned and the
-    delete can be retried."""
+    delete can be retried. Deleting also cancels a queued or running job (its row
+    goes too); a worker mid-job then finds it gone at commit and removes the vectors
+    it wrote, and the reconciler catches anything left."""
     try:
         await run_in_threadpool(store.delete_document, doc.id)
     except Exception as exc:
@@ -127,6 +96,7 @@ async def _remove(db: AsyncSession, store: QdrantChunkStore, doc: Document) -> N
     # Explicit deletes (not only FK cascades) so SQLite test databases behave like Postgres.
     await db.execute(delete(Chunk).where(Chunk.document_id == doc.id))
     await db.execute(delete(IngestionJob).where(IngestionJob.document_id == doc.id))
+    await db.execute(delete(DocumentBlob).where(DocumentBlob.document_id == doc.id))
     await db.delete(doc)
     await db.flush()
 

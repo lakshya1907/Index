@@ -25,6 +25,10 @@ class Document(UUIDMixin, TimestampMixin, Base):
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(DocumentStatus, name="document_status"), default=DocumentStatus.UPLOADED, index=True
     )
+    # The Qdrant collection holding this document's vectors, set when the worker indexes
+    # it. A workspace indexed with another embedder (or by the benchmark scripts) lives
+    # in another collection; the reconciler only checks documents in its own.
+    vector_collection: Mapped[str | None] = mapped_column(String(255))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 

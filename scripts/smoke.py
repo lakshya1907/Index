@@ -48,9 +48,13 @@ def main(url: str) -> None:
         a, b = register(c, "a"), register(c, "b")
         r = c.post(f"{a['base']}/documents", headers=a["h"],
                    files={"file": (f"policy-{uuid.uuid4().hex[:6]}.md", DOC)})
-        check(r.status_code == 201 and r.json()["data"]["status"] == "indexed",
-              f"upload indexed ({r.status_code} {r.text[:200] if r.status_code != 201 else ''})")
+        check(r.status_code == 202, f"upload accepted ({r.status_code} {r.text[:200] if r.status_code != 202 else ''})")
         doc = r.json()["data"]
+        deadline = time.monotonic() + 120               # the worker indexes it in the background
+        while doc["status"] == "processing" and time.monotonic() < deadline:
+            time.sleep(1)
+            doc = c.get(f"{a['base']}/documents/{doc['id']}", headers=a["h"]).json()["data"]
+        check(doc["status"] == "indexed", f"worker indexed the upload ({doc['status']}: {doc.get('error')})")
 
         q = {"question": "How much are meals reimbursed per day when travelling?"}
         r = c.post(f"{a['base']}/chat", headers=a["h"], json=q)

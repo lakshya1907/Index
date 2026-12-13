@@ -10,7 +10,7 @@ from app.models.enums import Role, DocumentStatus
 
 EXPECTED_TABLES = {
     "users", "organizations", "memberships", "workspaces", "refresh_tokens",
-    "documents", "chunks", "ingestion_jobs",
+    "documents", "chunks", "ingestion_jobs", "document_blobs",
     "evaluation_datasets", "evaluation_items", "evaluation_runs", "evaluation_results",
 }
 

@@ -101,6 +101,10 @@ Share that login with the demo link.
 
 - 512 MB of memory: the cross-encoder reranker (PyTorch) does not fit, so the
   deployment uses the lexical reranker.
-- Uploads are processed inside the request. Fine for documents of a few MB; a
-  background worker comes in M8.
+- The ingestion worker runs inside the web process (`WORKER_ENABLED=true`, the
+  default), because Render's background workers are not free. A redeploy interrupts a
+  job in progress; it is picked up again once its 15-minute lease expires. Run
+  `python -m app.worker` as a separate service (and set `WORKER_ENABLED=false` on the
+  web service) to separate them.
+- Uploaded files wait in Postgres until indexed, so large uploads use Neon's 0.5 GB.
 - One instance, so no zero-downtime deploys: a redeploy drops in-flight requests.

@@ -243,6 +243,9 @@
   tr.sel td{background:var(--accent-soft) !important;}
   td .sub{display:block; color:var(--muted); font-size:12.5px; margin-top:2px;}
   td .fail{display:block; color:var(--bad); font-size:12.5px; margin-top:3px;}
+  td .note{display:block; color:var(--muted); font-size:12.5px; margin-top:3px;}
+  .btn.retry{margin-right:4px;}
+  .read-only .btn.retry{display:none;}
   .fname{display:flex; align-items:center; gap:10px; min-width:0; font-weight:500;}
   .fname .icon{color:var(--faint);}
   .skel{height:11px; border-radius:4px; background:var(--raised); animation:pulse 1.2s ease-out infinite;}
@@ -900,7 +903,11 @@ $("chatForm").addEventListener("submit", async (e) => {
 const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`;
 const fmtDate = (s) => s ? new Date(s).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : "";
 const fmtInt = (n) => Number(n || 0).toLocaleString();
-const statusCell = (s) => el("span", {class: "status"}, dot(s === "indexed" ? "ok" : s === "failed" ? "bad" : "live"), s);
+// A document is indexed by the background worker; its job says how far it has got.
+const docPhase = (d) => d.status !== "processing" ? d.status
+  : d.job_status === "running" ? "indexing" : (d.attempts || 0) > 0 ? "retrying" : "queued";
+const statusCell = (d) => { const p = docPhase(d);
+  return el("span", {class: "status"}, dot(p === "indexed" ? "ok" : p === "failed" ? "bad" : "live"), p); };
 const skeleton = (cols, rows = 5) => Array.from({length: rows}, () =>
   el("tr", {}, ...Array.from({length: cols}, (_, i) => el("td", {}, el("div", {class: "skel", style: `width:${i ? 50 : 70}%`})))));
 
@@ -911,7 +918,9 @@ function renderMeta() {
   $("wsMeta").textContent = `${fmtInt(state.docs.length)} documents · ${fmtInt(chunks)} passages`;
   $("kDocs").textContent = fmtInt(state.docs.length); $("kChunks").textContent = fmtInt(chunks); $("kSize").textContent = fmtSize(bytes);
 }
+let docPoll = null;
 async function loadDocs() {
+  clearTimeout(docPoll);
   const ws = state.ws;
   if (!state.docs) { $("docRows").replaceChildren(...skeleton(7)); $("docsEmpty").hidden = true; }
   let docs;
@@ -919,15 +928,21 @@ async function loadDocs() {
   catch (err) { if (ws === state.ws) { $("docErr").textContent = err.message; $("docRows").replaceChildren(); } return; }
   if (ws !== state.ws) return;  // the user switched workspace while this was loading
   state.docs = docs; renderMeta(); if (!$("chatEmpty").hidden) renderEmpty();
+  // Refresh while the worker still has documents to index.
+  if (docs.some((d) => d.status === "processing")) docPoll = setTimeout(() => { if (ws === state.ws) loadDocs(); }, 2000);
   $("docsEmpty").hidden = docs.length > 0;
   $("docRows").replaceChildren(...docs.map((d) => el("tr", {},
     el("td", {}, el("span", {class: "fname"}, icon("page"), el("span", {}, d.filename,
-      d.status === "failed" && d.error ? el("span", {class: "fail"}, `Failed at ${d.stage}: ${d.error}`) : null))),
-    el("td", {}, statusCell(d.status)),
+      d.status === "failed" && d.error ? el("span", {class: "fail"}, `Failed at ${d.stage}: ${d.error}`)
+        : docPhase(d) === "retrying" && d.error ? el("span", {class: "note"},
+            `Attempt ${d.attempts} failed at ${d.stage}; retrying shortly. ${d.error}`) : null))),
+    el("td", {}, statusCell(d)),
     el("td", {class: "num"}, fmtInt(d.chunk_count)), el("td", {class: "num"}, d.page_count ?? "–"),
     el("td", {class: "num"}, fmtSize(d.size_bytes)), el("td", {class: "muted nowrap"}, fmtDate(d.created_at)),
-    el("td", {class: "num"}, el("button", {class: "btn btn-icon btn-danger", "aria-label": `Delete ${d.filename}`,
-      title: "Delete", onclick: () => deleteDoc(d)}, icon("trash"))))));
+    el("td", {class: "num nowrap"},
+      d.status === "failed" ? el("button", {class: "btn btn-sm retry", onclick: () => retryDoc(d)}, "Retry") : null,
+      el("button", {class: "btn btn-icon btn-danger", "aria-label": `Delete ${d.filename}`,
+        title: "Delete", onclick: () => deleteDoc(d)}, icon("trash"))))));
 }
 // The API does not say a member's role, so the page learns it is read-only from the first refusal.
 function denied() { $("readOnly").hidden = false; $("dropzone").hidden = true; $("view-docs").classList.add("read-only"); }
@@ -940,12 +955,18 @@ async function deleteDoc(d) {
   catch (err) { if (err.status === 403) denied(); else $("docErr").textContent = err.message; }
   loadDocs();
 }
+async function retryDoc(d) {
+  $("docErr").textContent = "";
+  try { await api(`${wsPath()}/documents/${d.id}/retry`, {method: "POST"}); }
+  catch (err) { if (err.status === 403) denied(); else $("docErr").textContent = err.message; }
+  loadDocs();
+}
 async function uploadFiles(files) {
   $("docErr").textContent = "";
   const errors = [];
   for (const [i, f] of files.entries()) {
     $("docProgress").replaceChildren(el("span", {class: "thinking"}, dot("live"),
-      `Indexing ${f.name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ""}…`));
+      `Uploading ${f.name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ""}…`));
     const fd = new FormData(); fd.append("file", f);
     try { await api(`${wsPath()}/documents`, {method: "POST", body: fd}); }
     catch (err) {

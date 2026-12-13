@@ -63,3 +63,18 @@ def add_membership(Session):
         asyncio.run(_run())
 
     return _add
+
+
+@pytest.fixture
+def drain(Session):
+    """Run the ingestion worker until no job is due, with the store and embedder the
+    test installed as dependency overrides. Returns each job's outcome."""
+    from app.api.v1.providers import get_chunk_store, get_embedder
+    from app.worker.runner import Worker
+
+    def _drain(now=None):
+        store = app.dependency_overrides[get_chunk_store]()
+        embedder = app.dependency_overrides[get_embedder]()
+        return asyncio.run(Worker(Session, store, embedder, worker_id="test-worker").drain(now=now))
+
+    return _drain

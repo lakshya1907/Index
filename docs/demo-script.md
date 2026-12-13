@@ -39,10 +39,10 @@ NodePort range?" to show an exact-term question.
 **Screen:** *Documents* tab: 185 documents, about 3,100 passages. Drop
 `team-runbook.md` on the upload area and watch it reach *Indexed*. Back on *Ask*,
 ask "Can we deploy on Fridays?" and point at the runbook in the Evidence panel.
-**Say:** "An upload is extracted, chunked, embedded and written to Postgres and
-Qdrant in one step, and it is searchable straight away. If any stage fails, its
-vectors are removed and the document is marked failed with the stage and the
-error, so the two stores never disagree."
+**Say:** "The upload returns at once and a background worker indexes it: it claims
+the job from a queue in Postgres, extracts, chunks and embeds it, and writes both
+stores. Every step is safe to repeat, so if the worker crashes another one picks the
+job up, failures retry with backoff, and a reconciler checks the two stores agree."
 **Then:** delete the runbook (the bin icon, then *Delete* in the dialog) so the
 demo corpus stays clean.
 
@@ -70,7 +70,7 @@ like that visible."
 **Screen:** the README's architecture diagram, then a green GitHub Actions run.
 **Say:** "FastAPI with async SQLAlchemy, Postgres for metadata and keyword search,
 Qdrant for vectors, JWT auth with refresh-token rotation and role-based access. CI
-runs the migrations both ways and about 150 tests against a real Postgres, and it
+runs the migrations both ways and about 180 tests against a real Postgres, and it
 all runs on free tiers."
 
 ## 2:55 – Close (5 s)
