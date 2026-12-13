@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import create_engine, delete, text
 from sqlalchemy.orm import Session
 
+from app.db import rls
 from app.models import Chunk, Document, Organization, Workspace
 from app.models.enums import DocumentStatus
 from app.rag.retrieval.postgres_keyword import PostgresKeywordRetriever
@@ -44,7 +45,7 @@ def seeded(engine):
         docs.append(d)
         chunks += [Chunk(id=uuid.uuid4(), document_id=d.id, workspace_id=ws.id, chunk_index=i, text=t)
                    for i, t in enumerate(texts)]
-    with Session(engine, expire_on_commit=False) as s:
+    with rls.bypass(), Session(engine, expire_on_commit=False) as s:   # seeding is an admin job
         s.add(org)
         s.flush()
         s.add_all([ws_a, ws_b])
@@ -53,8 +54,9 @@ def seeded(engine):
         s.flush()
         s.add_all(chunks)
         s.commit()
-    yield {"a": str(ws_a.id), "b": str(ws_b.id), "doc_a": str(docs[0].id)}
-    with Session(engine) as s:
+    with rls.as_org(org.id):          # searches run as a request for this org would
+        yield {"a": str(ws_a.id), "b": str(ws_b.id), "doc_a": str(docs[0].id)}
+    with rls.bypass(), Session(engine) as s:
         s.execute(delete(Organization).where(Organization.id == org.id))   # cascades
         s.commit()
 
@@ -111,16 +113,17 @@ def test_rare_words_outweigh_common_ones(engine):
                    size_bytes=1, chunk_count=0, status=DocumentStatus.INDEXED)
     texts = [f"Pods run containers. A pod is scheduled; pod {i} restarts its pod." for i in range(20)]
     texts.append("A PodDisruptionBudget limits voluntary disruptions for a pod.")
-    with Session(engine, expire_on_commit=False) as s:
+    with rls.bypass(), Session(engine, expire_on_commit=False) as s:
         s.add(org); s.flush(); s.add(ws); s.flush(); s.add(doc); s.flush()
         s.add_all(Chunk(id=uuid.uuid4(), document_id=doc.id, workspace_id=ws.id, chunk_index=i, text=t)
                   for i, t in enumerate(texts))
         s.commit()
     try:
-        hits = PostgresKeywordRetriever(engine).search("pod disruption budget poddisruptionbudget", 3,
-                                                       {"workspace_id": str(ws.id)})
+        with rls.as_org(org.id):
+            hits = PostgresKeywordRetriever(engine).search("pod disruption budget poddisruptionbudget", 3,
+                                                           {"workspace_id": str(ws.id)})
         assert hits[0].text.startswith("A PodDisruptionBudget")
     finally:
-        with Session(engine) as s:
+        with rls.bypass(), Session(engine) as s:
             s.execute(delete(Organization).where(Organization.id == org.id))
             s.commit()

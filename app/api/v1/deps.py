@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.security import decode_token
+from app.db import rls
 from app.db.session import get_db
 from app.models import Membership, User
 from app.models.enums import Role
@@ -46,6 +47,8 @@ async def get_org_membership(
     if membership is None:
         # 404 (not 403) so we don't leak the existence of other tenants' orgs.
         raise NotFoundError("Organization not found.")
+    # From here on the database itself shows this request only this org's rows.
+    await rls.scope_to_org(db, org_id)
     return membership
 
 

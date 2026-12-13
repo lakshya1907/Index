@@ -23,6 +23,7 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from app.db import rls
 from app.rag.text import content_tokens
 from app.rag.types import RetrievedChunk
 
@@ -79,6 +80,7 @@ class PostgresKeywordRetriever:
             return []
         ws = uuid.UUID(str(filters["workspace_id"]))
         with self.engine.connect() as conn:
+            rls.apply(conn)   # the request's tenant scope (row-level security)
             lexemes = [lx for lx in conn.execute(_LEXEMES, {"q": " ".join(terms)}).scalars() if lx]
             if not lexemes:   # every word was a Postgres stopword
                 return []

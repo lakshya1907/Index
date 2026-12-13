@@ -4,7 +4,7 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 from app.core.config import get_settings
 from app.models import Base  # noqa: F401  (imports all models -> populates metadata)
@@ -40,6 +40,10 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.", poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        if connection.dialect.name == "postgresql":
+            # tenant tables have FORCE ROW LEVEL SECURITY: let data migrations see every row
+            connection.execute(text("SELECT set_config('app.rls_bypass', 'on', false)"))
+            connection.commit()
         context.configure(
             connection=connection, target_metadata=target_metadata,
             compare_type=True, include_object=include_object,

@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.db import rls
 from app.models import Document, DocumentBlob, IngestionJob, Organization, Workspace
 from app.models.enums import DocumentStatus, JobStatus
 from app.worker import ingest
@@ -26,6 +27,20 @@ async def _scenario(n_jobs: int, n_workers: int):
     Session = async_sessionmaker(engine, expire_on_commit=False)
     org = Organization(id=uuid.uuid4(), name="W", slug=f"w-{uuid.uuid4().hex[:8]}")
     ws = Workspace(id=uuid.uuid4(), organization_id=org.id, name="W", slug="w")
+    with rls.bypass():
+        await _seed(Session, org, ws, n_jobs)
+    try:
+        claims = await asyncio.gather(*[ingest.claim(Session, f"w{i}", 60) for i in range(n_workers)])
+        return [c for c in claims if c is not None]
+    finally:
+        with rls.bypass():
+            async with Session() as s:
+                await s.execute(delete(Organization).where(Organization.id == org.id))   # cascades
+                await s.commit()
+        await engine.dispose()
+
+
+async def _seed(Session, org, ws, n_jobs):
     async with Session() as s:
         s.add(org)
         await s.flush()
@@ -40,14 +55,6 @@ async def _scenario(n_jobs: int, n_workers: int):
                        IngestionJob(document_id=d.id, status=JobStatus.QUEUED, attempts=0, max_attempts=3,
                                     run_after=ingest.utcnow())])
         await s.commit()
-    try:
-        claims = await asyncio.gather(*[ingest.claim(Session, f"w{i}", 60) for i in range(n_workers)])
-        return [c for c in claims if c is not None]
-    finally:
-        async with Session() as s:
-            await s.execute(delete(Organization).where(Organization.id == org.id))   # cascades
-            await s.commit()
-        await engine.dispose()
 
 
 def test_concurrent_claims_take_different_jobs():

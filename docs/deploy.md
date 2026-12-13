@@ -56,7 +56,10 @@ The app creates the `index_chunks_cohere1024` collection and its payload indexes
 1. *New → Blueprint*, and pick this repository. Render reads [render.yaml](../render.yaml).
 2. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `COHERE_API_KEY` and `GEMINI_API_KEY`.
    `JWT_SECRET` is generated for you.
-3. Deploy. The start script applies the migrations, then serves on `$PORT`.
+3. Deploy. The start script applies the migrations, then serves on `$PORT`. One
+   migration creates the `index_app` role that row-level security runs under, so the
+   database user needs `CREATEROLE` (Neon's owner role has it). Without it the
+   migration fails and the new version does not start.
    The service is up when `https://<name>.onrender.com/api/v1/health` returns `ok`.
 
 Free services sleep after 15 minutes idle; the first request after that takes ~30 s.

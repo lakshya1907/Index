@@ -17,6 +17,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.db import rls
 from app.models import Membership, Organization, RefreshToken, User, Workspace
 from app.models.enums import Role
 from app.repositories import user_repo
@@ -43,6 +44,7 @@ async def register(db: AsyncSession, *, email: str, password: str, full_name: st
     db.add_all([user, org])
     await db.flush()
     db.add(Membership(user_id=user.id, organization_id=org.id, role=Role.OWNER))
+    await rls.scope_to_org(db, org.id)          # the workspace below is a tenant row
     db.add(Workspace(organization_id=org.id, name="Default", slug="default"))
 
     access = create_access_token(str(user.id))

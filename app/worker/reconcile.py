@@ -33,6 +33,7 @@ import uuid
 from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
+from app.db import rls
 from app.integrations.qdrant.chunk_store import ChunkPoint
 from app.models import Chunk, Document, IngestionJob
 from app.models.enums import DocumentStatus, JobStatus
@@ -44,6 +45,7 @@ ORPHAN_BRAKE_SHARE = 0.2      # refuse to delete more than this share of the col
 ORPHAN_BRAKE_MIN = 50         # ...once at least this many points would go
 
 
+@rls.bypassing   # works across tenants by design
 async def reconcile(Session, store, embedder, *, fix: bool = True, repair_drift: bool = False,
                     now: dt.datetime | None = None) -> dict:
     """One pass. With fix=False (a dry run) nothing changes and the counts mean

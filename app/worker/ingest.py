@@ -30,6 +30,7 @@ from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from app.db import rls
 from app.ingestion.extract import ExtractionError, chunk_pages, extract, file_type
 from app.integrations.qdrant.chunk_store import ChunkPoint
 from app.models import Chunk, Document, DocumentBlob, IngestionJob
@@ -60,6 +61,7 @@ class Claimed:
     max_attempts: int
 
 
+@rls.bypassing   # works across tenants by design
 async def claim(Session: async_sessionmaker[AsyncSession], worker_id: str, lease_seconds: int,
                 now: dt.datetime | None = None) -> Claimed | None:
     now = now or utcnow()
@@ -92,6 +94,7 @@ async def renew(Session, job_id: uuid.UUID, worker_id: str, lease_seconds: int) 
             raise LeaseLost()
 
 
+@rls.bypassing   # works across tenants by design
 async def process(Session, store, embedder, c: Claimed, worker_id: str, lease_seconds: int,
                   fault=None) -> str:
     """Index one claimed document. Returns 'indexed', 'retry', 'failed' or 'lost'.

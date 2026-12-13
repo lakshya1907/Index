@@ -36,6 +36,7 @@ from sqlalchemy import create_engine, func, insert, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db import rls
 from app.evaluation.beir import BeirDataset, load_beir, score_run
 from app.evaluation.metrics import percentile
 from app.integrations.qdrant.chunk_store import ChunkPoint, QdrantChunkStore, StoreDenseRetriever
@@ -302,4 +303,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with rls.bypass():   # an admin script: it creates its own organisation and workspaces
+        sys.exit(main())

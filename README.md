@@ -51,6 +51,9 @@ take about 30 seconds.
   Postgres with leases and `SKIP LOCKED`, retries with backoff, and can be killed at any
   step: crash tests kill it at each stage and check the stores still agree, and a real
   `kill -9` mid-upload recovered on restart. A reconciler sweeps leftover vectors.
+- **Tenant isolation enforced twice.** The API checks membership on every route, and
+  Postgres row-level security filters every tenant table again, so a query that
+  forgets its filter returns nothing. Tests run such queries on purpose.
 - **Production hygiene.** Alembic migrations round-tripped in CI against Postgres 16,
   about 180 tests that run with no network, a non-root Docker image, structured JSON logs,
   request IDs and one response envelope for every endpoint.
@@ -258,10 +261,15 @@ flowchart TB
   documents are reported, and re-embedded only on request
   (`python -m app.worker reconcile --repair`), since that costs API calls. It refuses
   to delete most of a collection, which would mean it is pointed at the wrong one.
-- **Tenant isolation lives in request dependencies.** A caller who is not a member of
-  an organisation gets `404`, so other tenants' existence is never revealed. Both
-  retrievers refuse to search without a workspace filter
-  ([ADR-0002](docs/adr/0002-auth-rbac.md)).
+- **Tenant isolation is checked in the API, then again in Postgres.** A caller who is
+  not a member of an organisation gets `404`, so other tenants' existence is never
+  revealed, and both retrievers refuse to search without a workspace filter
+  ([ADR-0002](docs/adr/0002-auth-rbac.md)). Under that, row-level security policies
+  on every tenant table show a transaction only the organisation its membership check
+  proved. Each transaction runs as a restricted role, so the policies hold even for a
+  superuser login, and with no organisation set the tables look empty. The worker
+  and reconciler, which work across tenants by design, opt out explicitly
+  ([ADR-0005](docs/adr/0005-row-level-security.md)).
 - **Passages and questions are embedded differently** (`search_document` vs
   `search_query`), the asymmetric setup the embedding model is trained for.
 - **The pipeline is built from injected stages** (retriever, reranker, generator), so
@@ -568,8 +576,13 @@ the way a killed process would (no cleanup, lease still held), then check that a
 worker or the reconciler brings the stores back into agreement, with no duplicate or
 leftover vectors.
 
-Keyword search and concurrent job claiming need real Postgres (row locks, tsvectors),
-so those tests are skipped without one:
+Row-level security tests (`tests/integration/test_rls_postgres.py`) query without a
+filter, with another tenant's ids, and write into another tenant's workspace, and
+expect nothing back or a refusal. They also run every route on Postgres under the
+policies.
+
+Keyword search, concurrent job claiming and row-level security need real Postgres, so
+those tests are skipped without one:
 
 ```bash
 docker compose exec postgres createdb -U index index_test
@@ -600,6 +613,7 @@ it was verified.
 | [0002](docs/adr/0002-auth-rbac.md) | JWT access and refresh tokens with rotation and revocation; RBAC; `404` for other tenants |
 | [0003](docs/adr/0003-rag-engine.md) | Composable RAG engine: hybrid retrieval, BM25 in Postgres, reranking, validated citations, SSE |
 | [0004](docs/adr/0004-evaluation-framework.md) | Evaluation framework, benchmarks, and the reranker findings |
+| [0005](docs/adr/0005-row-level-security.md) | Postgres row-level security under the API's tenant checks; a restricted role per transaction |
 
 ---
 
@@ -614,6 +628,10 @@ it was verified.
 - **A job's lease is renewed between stages, not during one.** A single stage running
   longer than the lease (15 minutes) would let another worker start the same job.
   Harmless, since attempts are idempotent, but it wastes embedding calls.
+- **Row-level security covers tenant data, not identity tables.** Users, organisations,
+  memberships and refresh tokens are protected by the API alone, because signing in
+  has to look users up before any organisation is known. Within an organisation the
+  policies do not separate workspaces; the API's workspace filter does.
 - **Evaluation runs also execute inside the request.** Fine for datasets of this size;
   larger ones belong on a job queue.
 - **Datasets resolve their quotes once, at creation.** Re-uploading a document gives
@@ -639,8 +657,6 @@ it was verified.
 
 ## Roadmap
 
-- **Database-level isolation.** Postgres row-level security as a second line of tenant
-  isolation, under the checks in the API.
 - **A fine-tuned retriever.** Train an embedding model on domain questions and measure
   it against the current one.
 - **Performance.** Cache document frequencies, profile the query path, and tune fusion
